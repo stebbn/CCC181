@@ -1,9 +1,9 @@
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timezone
 
 from sqlalchemy import text
 
-from modules.models import db
+from modules.models import Ticket, db
 
 WAITING_LIST = text("""
     SELECT t.id,
@@ -137,6 +137,22 @@ def waiting_list(service_id: int | None = None) -> list[QueueTicket]:
 def queue_position(ticket_id):
     row = db.session.execute(POSITION, {"ticket_id": ticket_id}).first()
     return (row.position, row.in_line) if row else (None, None)
+
+
+def call_next(service_id: int) -> Ticket | None:
+    with db.session.begin():
+        ticket = db.session.scalars(
+            db.select(Ticket)
+            .where(Ticket.service_id == service_id, Ticket.status == "Waiting")
+            .order_by(Ticket.created_at, Ticket.id)
+            .limit(1)
+            .with_for_update(skip_locked=True)
+        ).first()
+        if ticket is None:
+            return None
+        ticket.status = "Processing"
+        ticket.called_at = datetime.now(timezone.utc)
+    return ticket
 
 
 def daily_summary():

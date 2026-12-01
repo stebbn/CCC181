@@ -73,15 +73,27 @@
 
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
   <h2 class="h4 mb-0">Queue</h2>
+  {% if selected is not none %}
   <form method="post" action="{{ url_for('staff_call_next') }}">
-    {% if selected is not none %}
     <input type="hidden" name="service_id" value="{{ selected }}">
-    {% endif %}
     <button type="submit" class="btn btn-primary" aria-label="Call next waiting ticket" {% if waiting_count==0
       %}disabled{% endif %}>
       Call next
     </button>
   </form>
+  {% else %}
+  <div class="d-flex flex-wrap gap-2">
+    {% for service in services %}
+    <form method="post" action="{{ url_for('staff_call_next') }}" class="m-0">
+      <input type="hidden" name="service_id" value="{{ service.id }}">
+      <button type="submit" class="btn btn-primary" aria-label="Call next waiting ticket for {{ service.name }}" {% if
+        waiting_by_service.get(service.name, 0)==0 %}disabled{% endif %}>
+        Call next {{ service.name.lower() }}
+      </button>
+    </form>
+    {% endfor %}
+  </div>
+  {% endif %}
 </div>
 
 {% if queue %}

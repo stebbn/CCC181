@@ -10,6 +10,9 @@ from sqlalchemy.exc import IntegrityError
 from modules.models import Service, TicketItem, User, db
 from modules.models import Ticket as DatabaseTicket
 from modules.queries import (
+    call_next as call_next_ticket,
+)
+from modules.queries import (
     daily_summary,
     left_by_service_day,
     queue_position,
@@ -211,6 +214,14 @@ def staff_dashboard():
     service_id = request.args.get("service_id", type=int)
     queue = waiting_list(service_id)
     waiting_count = sum(ticket.status == "Waiting" for ticket in queue)
+    services = db.session.scalars(db.select(Service).order_by(Service.name)).all()
+    waiting_by_service = {}
+    for ticket in queue:
+        if ticket.status == "Waiting":
+            service_name = ticket.service.name
+            waiting_by_service[service_name] = (
+                waiting_by_service.get(service_name, 0) + 1
+            )
     current_ticket = next(
         (ticket for ticket in queue if ticket.status == "Processing"),
         None,
@@ -219,9 +230,10 @@ def staff_dashboard():
     return render_template(
         "staff.html",
         queue=queue,
-        services=db.session.scalars(db.select(Service).order_by(Service.name)).all(),
+        services=services,
         selected=service_id,
         waiting_count=waiting_count,
+        waiting_by_service=waiting_by_service,
         current_ticket=current_ticket,
     )
 
@@ -239,19 +251,14 @@ def staff_reports():
 @app.post("/staff/call-next")
 def staff_call_next():
     service_id = request.form.get("service_id", type=int)
-    statement = db.select(DatabaseTicket).where(DatabaseTicket.status == "Waiting")
-    if service_id is not None:
-        statement = statement.where(DatabaseTicket.service_id == service_id)
-    next_ticket = db.session.scalar(
-        statement.order_by(DatabaseTicket.id).with_for_update(skip_locked=True).limit(1)
-    )
+    if service_id is None:
+        flash("Choose a service before calling next.", "warning")
+        return redirect(url_for("staff_dashboard"))
 
+    next_ticket = call_next_ticket(service_id)
     if next_ticket is None:
-        flash("There are no waiting tickets for this service.", "warning")
+        flash("There are no waiting tickets for this service.", "info")
     else:
-        next_ticket.status = "Processing"
-        next_ticket.called_at = datetime.now(timezone.utc)
-        db.session.commit()
         flash(f"Ticket #{next_ticket.id} has been called.", "success")
 
     return redirect(url_for("staff_dashboard", service_id=service_id))
