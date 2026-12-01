@@ -3,6 +3,8 @@
 WarehouseQ is a Flask queue for warehouse item checking and shipment processing. Drivers choose **To Check** or **To Ship**, enter their name, and list their items and quantities. Staff can view tickets in order, call the next ticket, and update its status.
 
 Project requirements are documented in [docs/requirements.md](docs/requirements.md).
+The REST API is documented in [docs/api.md](docs/api.md), and its Postman collection
+is in [docs/week6/warehouseq.postman_collection.json](docs/week6/warehouseq.postman_collection.json).
 
 ## Run locally with Docker
 
@@ -11,7 +13,7 @@ example password, use the same password in both environment variables:
 
 ```powershell
 Copy-Item .env.example .env
-# Edit .env and set a private password for local development.
+# Edit .env.example to .env and set a private password for local development.
 docker compose up -d
 docker compose ps
 ```

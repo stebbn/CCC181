@@ -1,0 +1,23 @@
+$kind: http-request
+description: The preflight checks ensure this claims the ticket created earlier in this run.
+url: "{{base_url}}/api/v1/services/{{service_id}}/call-next"
+method: POST
+scripts:
+  - type: beforeRequest
+    code: |-
+      pm.collectionVariables.set('expected_status', 200);
+      if (pm.collectionVariables.get('ticket_ready') !== 'true' || !pm.collectionVariables.get('ticket_id')) {
+        console.warn('Run the collection from the top; this call-next request needs the ticket created earlier in the run.');
+        pm.execution.skipRequest();
+      }
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      const body = pm.response.json();
+      pm.test('calls the ticket created by this run', () => {
+        pm.expect(String(body.id)).to.eql(pm.collectionVariables.get('ticket_id'));
+        pm.expect(body.status).to.eql('called');
+        pm.expect(body.called_at).to.be.a('string');
+      });
+    language: text/javascript
+order: 15000

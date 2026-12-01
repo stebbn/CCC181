@@ -1,0 +1,35 @@
+$kind: collection
+description: Part 9 API checks. Use an active service with no waiting or processing tickets; the preflight requests stop the run if the selected service is occupied. The collection deletes its test ticket but reuses a single Postman driver account.
+variables:
+  base_url: http://127.0.0.1:5000
+  service_id: ""
+  ticket_id: ""
+  ticket_ready: "false"
+  test_email: warehouseq-postman@example.test
+  missing_ticket_id: "999999999"
+  report_day: ""
+  expected_status: "200"
+scripts:
+  - type: http:beforeRequest
+    code: |-
+      const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+      pm.collectionVariables.set('report_day', today);
+    language: text/javascript
+  - type: http:afterResponse
+    code: |-
+      const expectedStatus = Number(pm.collectionVariables.get('expected_status'));
+      pm.test(`status is ${expectedStatus}`, () => pm.expect(pm.response.code).to.eql(expectedStatus));
+      pm.test('response body matches the API envelope', () => {
+        if (expectedStatus === 204) {
+          pm.expect(pm.response.text()).to.eql('');
+          return;
+        }
+        const body = pm.response.json();
+        if (expectedStatus >= 400) {
+          pm.expect(body.title).to.be.a('string');
+          pm.expect(body.status).to.eql(expectedStatus);
+        } else {
+          pm.expect(body).to.not.eql(undefined);
+        }
+      });
+    language: text/javascript

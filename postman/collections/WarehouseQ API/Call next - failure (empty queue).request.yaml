@@ -1,0 +1,11 @@
+$kind: http-request
+url: "{{base_url}}/api/v1/services/{{service_id}}/call-next"
+method: POST
+scripts:
+  - type: beforeRequest
+    code: pm.collectionVariables.set('expected_status', 409);
+    language: text/javascript
+  - type: afterResponse
+    code: pm.test('empty queue is reported', () => pm.expect(pm.response.json().title).to.include('No one is waiting'));
+    language: text/javascript
+order: 22000
