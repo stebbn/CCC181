@@ -11,6 +11,14 @@ WAITING_LIST = text("""
            s.name AS service_name,
            t.status,
            t.created_at,
+           CASE
+               WHEN t.status = 'Waiting' THEN t.created_at < now() - (
+                   SELECT AVG(called_at - created_at)
+                   FROM tickets
+                   WHERE called_at IS NOT NULL
+               )
+               ELSE FALSE
+           END AS waiting_long,
            ti.id AS item_id,
            ti.item_name,
            ti.quantity
@@ -32,6 +40,48 @@ POSITION = text("""
         WHERE status = 'Waiting'
     )
     SELECT position, in_line FROM line WHERE id = :ticket_id
+""")
+
+DAILY_SUMMARY = text("""
+    WITH daily AS (
+        SELECT (created_at AT TIME ZONE 'Asia/Manila')::date AS day,
+               COUNT(*) AS joined,
+               COUNT(*) FILTER (WHERE status = 'Completed') AS served,
+               COUNT(*) FILTER (WHERE status = 'No-Show') AS no_show,
+               COUNT(*) FILTER (WHERE status = 'Left') AS left_queue
+        FROM tickets
+        GROUP BY 1
+    )
+    SELECT day, joined, served, no_show, left_queue,
+           ROUND(100.0 * served / joined, 1) AS served_pct
+    FROM daily
+    ORDER BY day DESC
+    LIMIT 7
+""")
+
+SERVICES_TODAY = text("""
+    SELECT s.name,
+           COUNT(t.id) AS tickets,
+           AVG(t.called_at - t.created_at) AS avg_wait
+    FROM services s
+    LEFT JOIN tickets t
+           ON t.service_id = s.id
+          AND (t.created_at AT TIME ZONE 'Asia/Manila')::date
+              = (now() AT TIME ZONE 'Asia/Manila')::date
+    WHERE s.is_active IS TRUE
+    GROUP BY s.id, s.name
+    ORDER BY tickets DESC, s.name
+""")
+
+LEFT_BY_SERVICE_DAY = text("""
+    SELECT (t.created_at AT TIME ZONE 'Asia/Manila')::date AS day,
+           s.name AS service_name,
+           COUNT(*) AS left_count
+    FROM tickets t
+    JOIN services s ON s.id = t.service_id
+    WHERE t.status = 'Left'
+    GROUP BY 1, s.id, s.name
+    ORDER BY day DESC, s.name
 """)
 
 
@@ -58,6 +108,7 @@ class QueueTicket:
     service: QueueService
     status: str
     created_at: datetime
+    waiting_long: bool | None
     items: list[QueueItem] = field(default_factory=list)
 
 
@@ -73,6 +124,7 @@ def waiting_list(service_id: int | None = None) -> list[QueueTicket]:
                 service=QueueService(name=row.service_name),
                 status=row.status,
                 created_at=row.created_at,
+                waiting_long=row.waiting_long,
             )
             tickets[ticket.id] = ticket
         if row.item_id is not None:
@@ -85,3 +137,15 @@ def waiting_list(service_id: int | None = None) -> list[QueueTicket]:
 def queue_position(ticket_id):
     row = db.session.execute(POSITION, {"ticket_id": ticket_id}).first()
     return (row.position, row.in_line) if row else (None, None)
+
+
+def daily_summary():
+    return db.session.execute(DAILY_SUMMARY).mappings().all()
+
+
+def services_today():
+    return db.session.execute(SERVICES_TODAY).mappings().all()
+
+
+def left_by_service_day():
+    return db.session.execute(LEFT_BY_SERVICE_DAY).mappings().all()

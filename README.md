@@ -11,7 +11,7 @@ example password, use the same password in both environment variables:
 
 ```powershell
 Copy-Item .env.example .env
-# Edit .env and set a private password for local development.
+# Edit .env.example to .env and set a private password for local development.
 docker compose up -d
 docker compose ps
 ```

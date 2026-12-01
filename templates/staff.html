@@ -4,7 +4,11 @@
 
 {% block content %}
 <h1 class="h2 mb-4">Staff queue</h1>
-<p><a class="btn btn-outline-secondary" href="{{ url_for('services_list') }}">Manage services</a></p>
+
+<div class="staff_buttons">
+  <p><a class="btn btn-outline-secondary" href="{{ url_for('services_list') }}">Manage services</a></p>
+  <p><a class="btn btn-outline-secondary" href="{{ url_for('staff_reports') }}">Reports</a></p>
+</div>
 
 <form method="get" action="{{ url_for('staff_dashboard') }}" class="row g-2 align-items-end mb-4">
   <div class="col-12 col-sm-6 col-md-4">
@@ -58,9 +62,8 @@
         Mark as Done
       </button>
     </form>
-    <form method="post"
-          action="{{ url_for('delete_ticket', ticket_id=current_ticket.id) }}"
-          data-confirm="Delete ticket {{ current_ticket.id }}? This cannot be undone.">
+    <form method="post" action="{{ url_for('delete_ticket', ticket_id=current_ticket.id) }}"
+      data-confirm="Delete ticket {{ current_ticket.id }}? This cannot be undone.">
       <button type="submit" class="btn btn-outline-danger">Delete ticket</button>
     </form>
 
@@ -94,6 +97,9 @@
       <div class="staff-queue-ticket-heading">
         <a class="staff-ticket-number" href="{{ url_for('ticket', ticket_id=ticket.id) }}">#{{ ticket.id }}</a>
         <span class="staff-ticket-name">{{ ticket.driver.name }}</span>
+        {% if ticket.waiting_long %}
+        <span class="badge text-bg-warning">Waiting long</span>
+        {% endif %}
       </div>
 
       <span class="staff-ticket-service">{{ ticket.service.name }}</span>
@@ -124,9 +130,8 @@
       </button>
     </form>
     {% endif %}
-    <form method="post"
-          action="{{ url_for('delete_ticket', ticket_id=ticket.id) }}"
-          data-confirm="Delete ticket {{ ticket.id }}? This cannot be undone.">
+    <form method="post" action="{{ url_for('delete_ticket', ticket_id=ticket.id) }}"
+      data-confirm="Delete ticket {{ ticket.id }}? This cannot be undone.">
       <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
     </form>
 

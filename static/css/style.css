@@ -234,6 +234,13 @@ main:has(.ticket-screen) {
 
 /* Staff queue */
 
+/* staff buttons top */
+
+.staff_buttons {
+  display: flex;
+  gap: 0.5rem 0.5rem;
+}
+
 /* the current check */
 .staff-current {
   border-radius: 4px;

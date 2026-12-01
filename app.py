@@ -9,7 +9,13 @@ from sqlalchemy.exc import IntegrityError
 
 from modules.models import Service, TicketItem, User, db
 from modules.models import Ticket as DatabaseTicket
-from modules.queries import queue_position, waiting_list
+from modules.queries import (
+    daily_summary,
+    left_by_service_day,
+    queue_position,
+    services_today,
+    waiting_list,
+)
 from static.queue_types import *
 
 load_dotenv()
@@ -217,6 +223,16 @@ def staff_dashboard():
         selected=service_id,
         waiting_count=waiting_count,
         current_ticket=current_ticket,
+    )
+
+
+@app.get("/staff/reports")
+def staff_reports():
+    return render_template(
+        "reports.html",
+        days=daily_summary(),
+        services=services_today(),
+        left_by_service=left_by_service_day(),
     )
 
 
