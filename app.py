@@ -5,12 +5,11 @@ from datetime import datetime, timedelta, timezone
 from dotenv import load_dotenv
 from flask import Flask, abort, flash, redirect, render_template, request, url_for
 from flask_migrate import Migrate
-from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 
 from modules.models import Service, TicketItem, User, db
 from modules.models import Ticket as DatabaseTicket
-from modules.queries import waiting_list
+from modules.queries import queue_position, waiting_list
 from static.queue_types import *
 
 load_dotenv()
@@ -37,11 +36,13 @@ def ticket(ticket_id):
     t = db.session.get(DatabaseTicket, ticket_id)
     if t is None:
         abort(404)
+    position, in_line = queue_position(t.id)
     return render_template(
         "ticket.html",
         ticket=t,
         service=t.service,
-        ahead=people_ahead(t),
+        position=position,
+        in_line=in_line,
     )
 
 
@@ -187,9 +188,11 @@ def ticket_status(ticket_id):
     if t is None:
         abort(404)
 
+    position, in_line = queue_position(t.id)
     return {
         "status": t.status,
-        "ahead": people_ahead(t),
+        "position": position,
+        "in_line": in_line,
         "completion_message": t.service.completed_message,
     }
 
@@ -383,19 +386,6 @@ PH_TIME = timezone(timedelta(hours=8))
 @app.template_filter("local")
 def local_time(value: datetime | None) -> str:
     return value.astimezone(PH_TIME).strftime("%b %d, %I:%M %p") if value else ""
-
-
-def people_ahead(ticket_record: DatabaseTicket) -> int:
-    statement = (
-        db.select(func.count())
-        .select_from(DatabaseTicket)
-        .where(
-            DatabaseTicket.service_id == ticket_record.service_id,
-            DatabaseTicket.status == "Waiting",
-            DatabaseTicket.id < ticket_record.id,
-        )
-    )
-    return db.session.scalar(statement) or 0
 
 
 @app.cli.command("seed")

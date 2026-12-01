@@ -23,6 +23,17 @@ WAITING_LIST = text("""
     ORDER BY t.id, ti.id
 """)
 
+POSITION = text("""
+    WITH line AS (
+        SELECT id,
+               ROW_NUMBER() OVER (PARTITION BY service_id ORDER BY created_at, id) AS position,
+               COUNT(*)     OVER (PARTITION BY service_id)                         AS in_line
+        FROM tickets
+        WHERE status = 'Waiting'
+    )
+    SELECT position, in_line FROM line WHERE id = :ticket_id
+""")
+
 
 @dataclass
 class QueuePerson:
@@ -69,3 +80,8 @@ def waiting_list(service_id: int | None = None) -> list[QueueTicket]:
                 QueueItem(item_name=row.item_name, quantity=row.quantity)
             )
     return list(tickets.values())
+
+
+def queue_position(ticket_id):
+    row = db.session.execute(POSITION, {"ticket_id": ticket_id}).first()
+    return (row.position, row.in_line) if row else (None, None)

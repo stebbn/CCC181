@@ -210,10 +210,10 @@ Reload the dashboard and count the `SELECT` statements again: there should be on
 
 **Checkpoint 2**
 
-- [ ] `queries.py` has the join query, with named parameters and no f-strings.
-- [ ] The dashboard shows the same rows as before, using one query for the queue.
-- [ ] In `docs/week6/queries.md`, you recorded the number of `SELECT` statements before and after, and the row-count check.
-- [ ] Committed.
+- [X] `queries.py` has the join query, with named parameters and no f-strings.
+- [X] The dashboard shows the same rows as before, using one query for the queue.
+- [X] In `docs/week6/queries.md`, you recorded the number of `SELECT` statements before and after, and the row-count check.
+- [X] Committed.
 
 ---
 
@@ -274,10 +274,10 @@ In `ticket.html`, show *"You are number {{ position }} of {{ in_line }} in line"
 
 **Checkpoint 3**
 
-- [ ] My place shows the position and the number in line, from the window function.
-- [ ] Positions are counted per service, and served or left tickets are not counted.
-- [ ] The auto-refresh still works with the new JSON fields.
-- [ ] Committed.
+- [X] My place shows the position and the number in line, from the window function.
+- [X] Positions are counted per service, and served or left tickets are not counted.
+- [X] The auto-refresh still works with the new JSON fields.
+- [X] Committed.
 
 ---
 
