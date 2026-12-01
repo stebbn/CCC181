@@ -8,9 +8,11 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Identity,
+    Index,
     Integer,
     String,
     func,
+    text,
     true,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -65,6 +67,7 @@ class Ticket(db.Model):
     driver_id: Mapped[int] = mapped_column(
         BigInteger,
         ForeignKey("users.id", ondelete="RESTRICT"),
+        index=True,
     )
     service_id: Mapped[int] = mapped_column(
         BigInteger,
@@ -121,6 +124,14 @@ class Ticket(db.Model):
             """,
             name="tickets_status_timestamps_check",
         ),
+        Index(
+            "ix_tickets_waiting",
+            "service_id",
+            "created_at",
+            "id",
+            postgresql_where=text("status = 'Waiting'"),
+        ),
+        Index("ix_tickets_created_at", "created_at"),
     )
 
 

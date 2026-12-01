@@ -573,10 +573,10 @@ flask --app app seed
 
 **Checkpoint 6**
 
-- [ ] `docs/week6/performance.md` has the full `EXPLAIN ANALYZE` output before and after, and your comparison.
-- [ ] The after plan uses your index.
-- [ ] The indexes are in a committed migration, and the rebuild from scratch works.
-- [ ] Committed.
+- [X] `docs/week6/performance.md` has the full `EXPLAIN ANALYZE` output before and after, and your comparison.
+- [X] The after plan uses your index.
+- [X] The indexes are in a committed migration, and the rebuild from scratch works.
+- [X] Committed.
 
 ---
 

@@ -3,32 +3,42 @@ from datetime import datetime, timezone
 
 from sqlalchemy import text
 
-from modules.models import Ticket, db
+from modules.models import Service, Ticket, db
 
 WAITING_LIST = text("""
+    WITH page_tickets AS (
+        SELECT t.id, t.driver_id, t.service_id, t.status, t.created_at
+        FROM tickets t
+        WHERE t.status = 'Waiting'
+          AND (CAST(:service_id AS bigint) IS NULL OR t.service_id = :service_id)
+        ORDER BY t.id
+        LIMIT :page_size OFFSET :offset
+    )
     SELECT t.id,
            u.name AS driver_name,
            s.name AS service_name,
            t.status,
            t.created_at,
-           CASE
-               WHEN t.status = 'Waiting' THEN t.created_at < now() - (
-                   SELECT AVG(called_at - created_at)
-                   FROM tickets
-                   WHERE called_at IS NOT NULL
-               )
-               ELSE FALSE
-           END AS waiting_long,
+           t.created_at < now() - (
+               SELECT AVG(called_at - created_at)
+               FROM tickets
+               WHERE called_at IS NOT NULL
+           ) AS waiting_long,
            ti.id AS item_id,
            ti.item_name,
            ti.quantity
-    FROM tickets t
+    FROM page_tickets t
     JOIN users u ON u.id = t.driver_id
     JOIN services s ON s.id = t.service_id
     LEFT JOIN ticket_items ti ON ti.ticket_id = t.id
-    WHERE t.status IN ('Waiting', 'Processing')
-      AND (CAST(:service_id AS bigint) IS NULL OR t.service_id = :service_id)
     ORDER BY t.id, ti.id
+""")
+
+WAITING_COUNTS = text("""
+    SELECT service_id, COUNT(*) AS waiting_count
+    FROM tickets
+    WHERE status = 'Waiting'
+    GROUP BY service_id
 """)
 
 POSITION = text("""
@@ -112,8 +122,13 @@ class QueueTicket:
     items: list[QueueItem] = field(default_factory=list)
 
 
-def waiting_list(service_id: int | None = None) -> list[QueueTicket]:
-    rows = db.session.execute(WAITING_LIST, {"service_id": service_id}).mappings()
+def waiting_list(
+    service_id: int | None = None, page_size: int = 25, offset: int = 0
+) -> list[QueueTicket]:
+    rows = db.session.execute(
+        WAITING_LIST,
+        {"service_id": service_id, "page_size": page_size, "offset": offset},
+    ).mappings()
     tickets: dict[int, QueueTicket] = {}
     for row in rows:
         ticket = tickets.get(row.id)
@@ -134,13 +149,44 @@ def waiting_list(service_id: int | None = None) -> list[QueueTicket]:
     return list(tickets.values())
 
 
+def waiting_counts_by_service() -> dict[int, int]:
+    rows = db.session.execute(WAITING_COUNTS).mappings()
+    return {row.service_id: row.waiting_count for row in rows}
+
+
+def processing_service_ids() -> set[int]:
+    return set(
+        db.session.scalars(
+            db.select(Ticket.service_id)
+            .where(Ticket.status == "Processing")
+            .distinct()
+        ).all()
+    )
+
+
 def queue_position(ticket_id):
     row = db.session.execute(POSITION, {"ticket_id": ticket_id}).first()
     return (row.position, row.in_line) if row else (None, None)
 
 
-def call_next(service_id: int) -> Ticket | None:
+def call_next(service_id: int) -> tuple[Ticket | None, bool]:
     with db.session.begin():
+        service_id_found = db.session.scalar(
+            db.select(Service.id)
+            .where(Service.id == service_id)
+            .with_for_update()
+        )
+        if service_id_found is None:
+            return None, False
+
+        processing_ticket_id = db.session.scalar(
+            db.select(Ticket.id)
+            .where(Ticket.service_id == service_id, Ticket.status == "Processing")
+            .limit(1)
+        )
+        if processing_ticket_id is not None:
+            return None, True
+
         ticket = db.session.scalars(
             db.select(Ticket)
             .where(Ticket.service_id == service_id, Ticket.status == "Waiting")
@@ -149,10 +195,10 @@ def call_next(service_id: int) -> Ticket | None:
             .with_for_update(skip_locked=True)
         ).first()
         if ticket is None:
-            return None
+            return None, False
         ticket.status = "Processing"
         ticket.called_at = datetime.now(timezone.utc)
-    return ticket
+    return ticket, False
 
 
 def daily_summary():

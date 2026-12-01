@@ -74,21 +74,25 @@
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
   <h2 class="h4 mb-0">Queue</h2>
   {% if selected is not none %}
+  {% set service_busy = selected in processing_services %}
   <form method="post" action="{{ url_for('staff_call_next') }}">
     <input type="hidden" name="service_id" value="{{ selected }}">
-    <button type="submit" class="btn btn-primary" aria-label="Call next waiting ticket" {% if waiting_count==0
-      %}disabled{% endif %}>
-      Call next
+    <button type="submit" class="btn btn-primary"
+      aria-label="{% if service_busy %}Already serving a ticket for this service{% else %}Call next waiting ticket{% endif %}"
+      {% if waiting_count==0 or service_busy %}disabled{% endif %}>
+      {% if service_busy %}Already serving{% else %}Call next{% endif %}
     </button>
   </form>
   {% else %}
   <div class="d-flex flex-wrap gap-2">
     {% for service in services %}
+    {% set service_busy = service.id in processing_services %}
     <form method="post" action="{{ url_for('staff_call_next') }}" class="m-0">
       <input type="hidden" name="service_id" value="{{ service.id }}">
-      <button type="submit" class="btn btn-primary" aria-label="Call next waiting ticket for {{ service.name }}" {% if
-        waiting_by_service.get(service.name, 0)==0 %}disabled{% endif %}>
-        Call next {{ service.name.lower() }}
+      <button type="submit" class="btn btn-primary"
+        aria-label="{% if service_busy %}Already serving a ticket for {{ service.name }}{% else %}Call next waiting ticket for {{ service.name }}{% endif %}"
+        {% if waiting_by_service.get(service.name, 0)==0 or service_busy %}disabled{% endif %}>
+        {% if service_busy %}Already serving {{ service.name.lower() }}{% else %}Call next {{ service.name.lower() }}{% endif %}
       </button>
     </form>
     {% endfor %}
@@ -97,13 +101,14 @@
 </div>
 
 {% if queue %}
-<div class="staff-queue" aria-label="Waiting and called tickets, ordered by ticket number">
+<div class="staff-queue" aria-label="Waiting tickets, ordered by ticket number">
   {% for ticket in queue %}
   {% set item_total = ticket.items|default([], true)|sum(attribute="quantity") %}
-  {% if ticket.status != "Processing" %} <!-- bakit wlng continue sa jinja ano to -->
   <article class="staff-queue-card">
 
-    <span class="staff-queue-position" aria-label="Queue position {{ loop.index }}">{{ loop.index }}</span>
+    <span class="staff-queue-position" aria-label="Queue position {{ queue_offset + loop.index }}">
+      {{ queue_offset + loop.index }}
+    </span>
     <div class="staff-queue-ticket">
 
       <div class="staff-queue-ticket-heading">
@@ -148,14 +153,55 @@
     </form>
 
   </article>
-  {% endif %}
   {% endfor %}
 </div>
 {% else %}
 <div class="alert alert-light border" role="status">
   <h3 class="h5">No tickets in this queue</h3>
-  <p class="mb-0">There are no waiting or called tickets{% if selected is not none %} for this service{% endif %} right
+  <p class="mb-0">There are no waiting tickets{% if selected is not none %} for this service{% endif %} right
     now.</p>
 </div>
 {% endif %}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mt-4">
+  <p class="text-body-secondary mb-0">
+    {% if waiting_count %}
+    Showing {{ page_start }}&ndash;{{ page_end }} of {{ waiting_count }} waiting tickets
+    {% else %}
+    0 waiting tickets
+    {% endif %}
+  </p>
+
+  {% if total_pages > 1 %}
+  <nav aria-label="Staff queue pages">
+    <ul class="pagination mb-0">
+      <li class="page-item {% if page == 1 %}disabled{% endif %}">
+        {% if page > 1 %}
+        {% if selected is not none %}
+        <a class="page-link" href="{{ url_for('staff_dashboard', service_id=selected, page=page - 1) }}">Previous</a>
+        {% else %}
+        <a class="page-link" href="{{ url_for('staff_dashboard', page=page - 1) }}">Previous</a>
+        {% endif %}
+        {% else %}
+        <span class="page-link">Previous</span>
+        {% endif %}
+      </li>
+      <li class="page-item disabled">
+        <span class="page-link">Page {{ page }} of {{ total_pages }}</span>
+      </li>
+      <li class="page-item {% if page == total_pages %}disabled{% endif %}">
+        {% if page < total_pages %}
+        {% if selected is not none %}
+        <a class="page-link" href="{{ url_for('staff_dashboard', service_id=selected, page=page + 1) }}">Next</a>
+        {% else %}
+        <a class="page-link" href="{{ url_for('staff_dashboard', page=page + 1) }}">Next</a>
+        {% endif %}
+        {% else %}
+        <span class="page-link">Next</span>
+        {% endif %}
+      </li>
+    </ul>
+  </nav>
+  {% endif %}
+</div>
 {% endblock %}
