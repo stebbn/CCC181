@@ -9,6 +9,7 @@ from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import joinedload, selectinload
 
+from modules.api import api
 from modules.models import Service, TicketItem, User, db
 from modules.models import Ticket as DatabaseTicket
 from modules.queries import (
@@ -34,6 +35,7 @@ app.config["SQLALCHEMY_ECHO"] = os.environ.get("SQLALCHEMY_ECHO") == "1"
 
 db.init_app(app)
 migrate = Migrate(app, db)
+app.register_blueprint(api)
 
 PAGE_SIZE = 25
 

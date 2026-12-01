@@ -713,10 +713,10 @@ Try them in your browser: `http://127.0.0.1:5000/api/v1/services`, `/api/v1/tick
 
 **Checkpoint 7**
 
-- [ ] The three read endpoints return JSON, with the list filtered, limited and in a stable order.
-- [ ] A missing ticket, a wrong URL under `/api/v1`, and a wrong method all return JSON errors in the same shape.
-- [ ] Your HTML pages still show Flask's normal error pages.
-- [ ] Committed.
+- [X] The three read endpoints return JSON, with the list filtered, limited and in a stable order.
+- [X] A missing ticket, a wrong URL under `/api/v1`, and a wrong method all return JSON errors in the same shape.
+- [X] Your HTML pages still show Flask's normal error pages.
+- [X] Committed.
 
 ---
 
