@@ -4,7 +4,7 @@
 **Duration:** 7 minutes  
 **Feature branch:** `feature/week6-api`  
 **Issue:** [#7 — Week 6: queries, reports and REST API](https://github.com/stebbn/CCC181/issues/7)  
-**Pull request:** Not open yet; add the PR link after creating it.
+**Pull request:** .[Pull Request](https://github.com/stebbn/CCC181/pull/8)
 
 ## Run of show
 
