@@ -1,0 +1,36 @@
+$kind: http-request
+description: Creates the collection's temporary ticket and stores its id for the following requests.
+url: "{{base_url}}/api/v1/tickets"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "Postman Driver",
+      "email": "{{test_email}}",
+      "service_id": {{service_id}},
+      "items": [
+        {
+          "item_name": "Test pallet",
+          "quantity": 2
+        }
+      ]
+    }
+scripts:
+  - type: beforeRequest
+    code: pm.collectionVariables.set('expected_status', 201);
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      const body = pm.response.json();
+      pm.collectionVariables.set('ticket_id', String(body.id));
+      pm.collectionVariables.set('ticket_ready', 'true');
+      pm.test('ticket is waiting with its item', () => {
+        pm.expect(body.status).to.eql('waiting');
+        pm.expect(body.items).to.eql([{ item_name: 'Test pallet', quantity: 2 }]);
+      });
+      pm.test('response includes Location', () => pm.response.to.have.header('Location'));
+    language: text/javascript
+order: 9000

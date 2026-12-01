@@ -1,0 +1,20 @@
+$kind: http-request
+description: Safety check. If this service already has a processing ticket, the collection stops.
+url: "{{base_url}}/api/v1/tickets?status=called&service_id={{service_id}}&limit=1&offset=0"
+method: GET
+queryParams:
+  status: called
+  service_id: "{{service_id}}"
+  limit: "1"
+  offset: "0"
+scripts:
+  - type: beforeRequest
+    code: pm.collectionVariables.set('expected_status', 200);
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      const empty = pm.response.json().total === 0;
+      pm.test('selected service has no processing tickets', () => pm.expect(empty).to.eql(true));
+      if (!empty) pm.execution.setNextRequest(null);
+    language: text/javascript
+order: 3000

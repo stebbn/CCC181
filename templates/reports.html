@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+
+{% block title %}Reports · WarehouseQ{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+  <h1 class="h2 mb-0">Queue reports</h1>
+  <a class="btn btn-outline-secondary" href="{{ url_for('staff_dashboard') }}">Back to staff queue</a>
+</div>
+
+{% if not days %}
+<div class="alert alert-secondary" role="alert">
+  No tickets have been created yet. Reports will appear after drivers join the queue.
+</div>
+{% endif %}
+
+<section class="mb-2" aria-labelledby="daily-summary-heading">
+  <h2 class="h4" id="daily-summary-heading">Daily summary (last 7 days)</h2>
+  <div class="table-responsive">
+    <table class="table table-hover table-dark align-right">
+      <thead>
+        <tr>
+          <th scope="col">Day</th>
+          <th scope="col">Joined</th>
+          <th scope="col">Served</th>
+          <th scope="col">No-show</th>
+          <th scope="col">Left</th>
+          <th scope="col">Served %</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for day in days %}
+        <tr>
+          <th scope="row">{{ day.day }}</th>
+          <td>{{ day.joined }}</td>
+          <td>{{ day.served }}</td>
+          <td>{{ day.no_show }}</td>
+          <td>{{ day.left_queue }}</td>
+          <td>{{ day.served_percentage }}%</td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="6">No daily ticket totals yet.</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="mb-2" aria-labelledby="service-today-heading">
+  <h2 class="h4" id="service-today-heading">Today by service</h2>
+  <div class="table-responsive">
+    <table class="table table-hover table-dark align-right">
+      <thead>
+        <tr>
+          <th scope="col">Service</th>
+          <th scope="col">Tickets</th>
+          <th scope="col">Average wait</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for service in services %}
+        <tr>
+          <th scope="row">{{ service.name }}</th>
+          <td>{{ service.tickets }}</td>
+          <td>
+            {% if service.average_wait is not none %}
+            {{ (service.average_wait.total_seconds() // 60)|int }} min
+            {% else %}
+            n/a
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="3">No active services have been created.</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section aria-labelledby="left-by-service-heading">
+  <h2 class="h4" id="left-by-service-heading">Drivers who left before service</h2>
+  <div class="table-responsive">
+    <table class="table table-hover table-dark align-right">
+      <thead>
+        <tr>
+          <th scope="col">Day</th>
+          <th scope="col">Service</th>
+          <th scope="col">Tickets left</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in left_by_service %}
+        <tr>
+          <th scope="row">{{ row.day }}</th>
+          <td>{{ row.service_name }}</td>
+          <td>{{ row.left_count }}</td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="3">No drivers have left the queue yet.</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

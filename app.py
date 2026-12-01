@@ -7,9 +7,23 @@ from flask import Flask, abort, flash, redirect, render_template, request, url_f
 from flask_migrate import Migrate
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import joinedload, selectinload
 
+from modules.api import api
 from modules.models import Service, TicketItem, User, db
 from modules.models import Ticket as DatabaseTicket
+from modules.queries import (
+    call_next as call_next_ticket,
+)
+from modules.queries import (
+    daily_summary,
+    left_by_service_day,
+    processing_service_ids,
+    queue_position,
+    services_today,
+    waiting_counts_by_service,
+    waiting_list,
+)
 from static.queue_types import *
 
 load_dotenv()
@@ -21,39 +35,73 @@ app.config["SQLALCHEMY_ECHO"] = os.environ.get("SQLALCHEMY_ECHO") == "1"
 
 db.init_app(app)
 migrate = Migrate(app, db)
+app.register_blueprint(api)
+
+PAGE_SIZE = 25
 
 
 @app.route("/")
 def index():
+    total_tickets = db.session.scalar(
+        db.select(func.count()).select_from(DatabaseTicket)
+    )
+
+    total_pages = max((total_tickets + PAGE_SIZE - 1) // PAGE_SIZE, 1)
+    page = max(request.args.get("page", 1, type=int) or 1, 1)
+    page = min(page, total_pages)
+    offset = (page - 1) * PAGE_SIZE
+
     tickets = db.session.scalars(
-        db.select(DatabaseTicket).order_by(DatabaseTicket.id.desc())
+        db.select(DatabaseTicket)
+        .options(joinedload(DatabaseTicket.driver))
+        .order_by(DatabaseTicket.id.desc())
+        .limit(PAGE_SIZE)
+        .offset(offset)
     ).all()
-    return render_template("index.html", name="", tickets=tickets)
+
+    return render_template(
+        "index.html",
+        name="",
+        tickets=tickets,
+        page=page,
+        total_pages=total_pages,
+        ticket_count=total_tickets,
+        page_start=offset + 1 if tickets else 0,
+        page_end=offset + len(tickets),
+    )
 
 
 @app.get("/queue/<int:ticket_id>")
 def ticket(ticket_id):
-    t = db.session.get(DatabaseTicket, ticket_id)
-    if t is None:
+    ticket = db.session.get(DatabaseTicket, ticket_id)
+
+    if ticket is None:
         abort(404)
+
+    position, in_line = queue_position(ticket.id)
+
     return render_template(
         "ticket.html",
-        ticket=t,
-        service=t.service,
-        ahead=people_ahead(t),
+        ticket=ticket,
+        service=ticket.service,
+        position=position,
+        in_line=in_line,
     )
 
 
 @app.post("/queue/<int:ticket_id>/leave")
 def leave_queue(ticket_id):
-    t = db.session.get(DatabaseTicket, ticket_id)
-    if t is None:
+    ticket = db.session.get(DatabaseTicket, ticket_id)
+
+    if ticket is None:
         abort(404)
-    if t.status != "Waiting":
+    if ticket.status != "Waiting":
         abort(409)
-    t.status = "Left"
-    t.left_at = datetime.now(timezone.utc)
+
+    ticket.status = "Left"
+    ticket.left_at = datetime.now(timezone.utc)
     db.session.commit()
+
     flash(f"Ticket #{ticket_id} has left the queue.", "success")
     return redirect(url_for("index"))
 
@@ -143,12 +191,14 @@ def join():
     ticket_record.driver = user
     ticket_record.service = service
     ticket_record.items = []
+
     for item_name, quantity in zip(item_names, item_quantities):
         ticket_item = TicketItem()
         ticket_item.item_name = item_name
         ticket_item.quantity = quantity
         ticket_record.items.append(ticket_item)
     db.session.add(ticket_record)
+
     try:
         db.session.commit()
     except IntegrityError:
@@ -166,6 +216,7 @@ def join():
             ),
             409,
         )
+
     return redirect(url_for("ticket", ticket_id=ticket_record.id))
 
 
@@ -182,14 +233,16 @@ def join_form():
 
 @app.get("/queue/<int:ticket_id>/status.json")
 def ticket_status(ticket_id):
-    t = db.session.get(DatabaseTicket, ticket_id)
-    if t is None:
+    ticket = db.session.get(DatabaseTicket, ticket_id)
+    if ticket is None:
         abort(404)
 
+    position, in_line = queue_position(ticket.id)
     return {
-        "status": t.status,
-        "ahead": people_ahead(t),
-        "completion_message": t.service.completed_message,
+        "status": ticket.status,
+        "position": position,
+        "in_line": in_line,
+        "completion_message": ticket.service.completed_message,
     }
 
 
@@ -199,44 +252,85 @@ def ticket_status(ticket_id):
 @app.get("/staff")
 def staff_dashboard():
     service_id = request.args.get("service_id", type=int)
-    statement = db.select(DatabaseTicket).where(
-        DatabaseTicket.status.in_(("Waiting", "Processing"))
+    counts_by_service = waiting_counts_by_service()
+
+    waiting_count = (
+        counts_by_service.get(service_id, 0)
+        if service_id is not None
+        else sum(counts_by_service.values())
     )
+
+    processing_services = processing_service_ids()
+    total_pages = max((waiting_count + PAGE_SIZE - 1) // PAGE_SIZE, 1)
+
+    page = max(request.args.get("page", 1, type=int) or 1, 1)
+    page = min(page, total_pages)
+
+    offset = (page - 1) * PAGE_SIZE
+    queue = waiting_list(service_id, PAGE_SIZE, offset)
+
+    services = db.session.scalars(db.select(Service).order_by(Service.name)).all()
+
+    current_ticket_query = db.select(DatabaseTicket).where(
+        DatabaseTicket.status == "Processing"
+    )
+
     if service_id is not None:
-        statement = statement.where(DatabaseTicket.service_id == service_id)
-    queue = db.session.scalars(statement.order_by(DatabaseTicket.id)).all()
-    waiting_count = sum(ticket.status == "Waiting" for ticket in queue)
-    current_ticket = next(
-        (ticket for ticket in queue if ticket.status == "Processing"),
-        None,
-    )
+        current_ticket_query = current_ticket_query.where(
+            DatabaseTicket.service_id == service_id
+        )
+
+    current_ticket = db.session.scalars(
+        current_ticket_query.options(
+            joinedload(DatabaseTicket.driver),
+            joinedload(DatabaseTicket.service),
+            selectinload(DatabaseTicket.items),
+        )
+        .order_by(DatabaseTicket.id)
+        .limit(1)
+    ).first()
 
     return render_template(
         "staff.html",
         queue=queue,
-        services=db.session.scalars(db.select(Service).order_by(Service.name)).all(),
+        services=services,
         selected=service_id,
         waiting_count=waiting_count,
+        counts_by_service=counts_by_service,
+        processing_services=processing_services,
         current_ticket=current_ticket,
+        page=page,
+        total_pages=total_pages,
+        queue_offset=offset,
+        page_start=offset + 1 if waiting_count else 0,
+        page_end=min(offset + len(queue), waiting_count),
+    )
+
+
+@app.get("/staff/reports")
+def staff_reports():
+    return render_template(
+        "reports.html",
+        days=daily_summary(),
+        services=services_today(),
+        left_by_service=left_by_service_day(),
     )
 
 
 @app.post("/staff/call-next")
 def staff_call_next():
     service_id = request.form.get("service_id", type=int)
-    statement = db.select(DatabaseTicket).where(DatabaseTicket.status == "Waiting")
-    if service_id is not None:
-        statement = statement.where(DatabaseTicket.service_id == service_id)
-    next_ticket = db.session.scalar(
-        statement.order_by(DatabaseTicket.id).with_for_update(skip_locked=True).limit(1)
-    )
 
-    if next_ticket is None:
-        flash("There are no waiting tickets for this service.", "warning")
+    if service_id is None:
+        flash("Choose a service before calling next.", "warning")
+        return redirect(url_for("staff_dashboard"))
+
+    next_ticket, service_busy = call_next_ticket(service_id)
+    if service_busy:
+        flash("A ticket is already being served for this service.", "warning")
+    elif next_ticket is None:
+        flash("There are no waiting tickets for this service.", "info")
     else:
-        next_ticket.status = "Processing"
-        next_ticket.called_at = datetime.now(timezone.utc)
-        db.session.commit()
         flash(f"Ticket #{next_ticket.id} has been called.", "success")
 
     return redirect(url_for("staff_dashboard", service_id=service_id))
@@ -244,34 +338,38 @@ def staff_call_next():
 
 @app.post("/staff/tickets/<int:ticket_id>/<action>")
 def staff_action(ticket_id, action):
-    t = db.session.get(DatabaseTicket, ticket_id)
-    if t is None:
+    ticket = db.session.get(DatabaseTicket, ticket_id)
+
+    if ticket is None:
         abort(404)
 
     now = datetime.now(timezone.utc)
-    if action == "serve" and t.status == "Processing":
-        t.status = "Completed"
-        t.completed_at = now
-    elif action == "no-show" and t.status == "Waiting":
-        t.status = "No-Show"
-        t.no_show_at = now
+    if action == "serve" and ticket.status == "Processing":
+        ticket.status = "Completed"
+        ticket.completed_at = now
+    elif action == "no-show" and ticket.status == "Waiting":
+        ticket.status = "No-Show"
+        ticket.no_show_at = now
     else:
         abort(404)
 
     db.session.commit()
-    flash(f"Ticket #{ticket_id} marked {t.status}.", "info")
+
+    flash(f"Ticket #{ticket_id} marked {ticket.status}.", "info")
     service_id = request.form.get("service_id", type=int)
+
     return redirect(url_for("staff_dashboard", service_id=service_id))
 
 
 @app.post("/staff/tickets/<int:ticket_id>/delete")
 def delete_ticket(ticket_id):
-    t = db.session.get(DatabaseTicket, ticket_id)
-    if t is None:
+    ticket = db.session.get(DatabaseTicket, ticket_id)
+    if ticket is None:
         abort(404)
 
-    db.session.delete(t)
+    db.session.delete(ticket)
     db.session.commit()
+
     flash(f"Ticket #{ticket_id} was deleted.", "warning")
     return redirect(url_for("staff_dashboard"))
 
@@ -286,6 +384,7 @@ def service_create():
     name = request.form.get("name", "").strip()
     completed_message = request.form.get("completed_message", "").strip()
     minutes = request.form.get("avg_minutes", type=int)
+
     if (
         not name
         or len(name) > 80
@@ -306,12 +405,14 @@ def service_create():
     service.completed_message = completed_message
     service.avg_minutes = minutes
     db.session.add(service)
+
     try:
         db.session.commit()
         flash(f"Service “{name}” added.", "success")
     except IntegrityError:
         db.session.rollback()
         flash(f"A service named “{name}” already exists.", "danger")
+
     return redirect(url_for("services_list"))
 
 
@@ -324,6 +425,7 @@ def service_edit(service_id):
     name = request.form.get("name", "").strip()
     completed_message = request.form.get("completed_message", "").strip()
     minutes = request.form.get("avg_minutes", type=int)
+
     if (
         not name
         or len(name) > 80
@@ -343,18 +445,21 @@ def service_edit(service_id):
     service.completed_message = completed_message
     service.avg_minutes = minutes
     service.is_active = request.form.get("active") == "on"
+
     try:
         db.session.commit()
         flash(f"Service “{name}” updated.", "success")
     except IntegrityError:
         db.session.rollback()
         flash(f"A service named “{name}” already exists.", "danger")
+
     return redirect(url_for("services_list"))
 
 
 @app.post("/staff/services/<int:service_id>/delete")
 def service_delete(service_id):
     service = db.session.get(Service, service_id)
+
     if service is None:
         abort(404)
     if service.tickets:
@@ -367,6 +472,7 @@ def service_delete(service_id):
 
     name = service.name
     db.session.delete(service)
+
     try:
         db.session.commit()
         flash(f"Service “{name}” deleted.", "warning")
@@ -377,6 +483,7 @@ def service_delete(service_id):
             "Turn it off instead.",
             "danger",
         )
+
     return redirect(url_for("services_list"))
 
 
@@ -389,23 +496,8 @@ def local_time(value: datetime | None) -> str:
     return value.astimezone(PH_TIME).strftime("%b %d, %I:%M %p") if value else ""
 
 
-def people_ahead(ticket_record: DatabaseTicket) -> int:
-    statement = (
-        db.select(func.count())
-        .select_from(DatabaseTicket)
-        .where(
-            DatabaseTicket.service_id == ticket_record.service_id,
-            DatabaseTicket.status == "Waiting",
-            DatabaseTicket.id < ticket_record.id,
-        )
-    )
-    return db.session.scalar(statement) or 0
-
-
 @app.cli.command("seed")
 def seed():
-    """Add the starting services if they are not there yet."""
-
     for name, completed_message in (
         (
             "To Check",

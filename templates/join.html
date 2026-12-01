@@ -36,9 +36,9 @@
         <select id="service_id" name="service_id" required
                 class="form-select {% if errors and errors.service_id %}is-invalid{% endif %}">
           <option value="">Choose a service…</option>
-          {% for s in services %}
-            <option value="{{ s.id }}"
-              {% if form.get('service_id') == s.id|string %}selected{% endif %}>{{ s.name }}</option>
+          {% for service in services %}
+            <option value="{{ service.id }}"
+              {% if form.get('service_id') == service.id|string %}selected{% endif %}>{{ service.name }}</option>
           {% endfor %}
         </select>
         {% if errors and errors.service_id %}

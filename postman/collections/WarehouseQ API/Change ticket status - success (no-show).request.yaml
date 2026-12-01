@@ -1,0 +1,19 @@
+$kind: http-request
+url: "{{base_url}}/api/v1/tickets/{{ticket_id}}"
+method: PATCH
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "status": "no-show"
+    }
+scripts:
+  - type: beforeRequest
+    code: pm.collectionVariables.set('expected_status', 200);
+    language: text/javascript
+  - type: afterResponse
+    code: pm.test('ticket becomes no-show', () => pm.expect(pm.response.json().status).to.eql('no-show'));
+    language: text/javascript
+order: 16000

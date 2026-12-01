@@ -3,75 +3,89 @@
 {% block title %}Ticket #{{ ticket.id }} · WarehouseQ{% endblock %}
 
 {% block content %}
-  <section class="ticket-screen" aria-labelledby="ticket-heading">
-      <div class="card ticket-card">
-        <div class="card-body text-center">
-          <h1 class="h3 mb-4" id="ticket-heading">My place in the queue</h1>
-          <p class="text-body-secondary mb-1">{{ service.name }}</p>
-          <p class="ticket-number fw-bold mb-4">#{{ ticket.id }}</p>
-          <p class="text-body-secondary">Joined {{ ticket.created_at|local }}</p>
+<section class="ticket-screen" aria-labelledby="ticket-heading">
+  <div class="card ticket-card">
+    <div class="card-body text-center">
+      <p class="ticket-service">
+        <strong>{{ service.name }}</strong>
+      </p>
+      <h1 class="h3 mb-4" id="ticket-heading">My place in the queue</h1>
+      <p class="ticket-number fw-bold mb-4">#{{ ticket.id }}</p>
+      <p class="text-body-secondary">Joined {{ ticket.created_at|local }}</p>
 
-          <div id="live-status" aria-live="polite">
-            {% if ticket.status == "Waiting" %}
-              <span class="badge text-bg-warning" id ="status_changeable">{{ ticket.status }}</span>
-            {% elif ticket.status == "Processing" %}
-              <span class="badge text-bg-info" id ="status_changeable">{{ ticket.status }}</span>
-            {% elif ticket.status == "Completed" %}
-              <span class="badge text-bg-success" id ="status_changeable">{{ ticket.status }}</span>
-            {% else %}
-              <span class="badge text-bg-secondary" id ="status_changeable">{{ ticket.status }}</span>
-            {% endif %}
+      <div id="live-status" aria-live="polite" data-service-name="{{ service.name }}">
+        {% if ticket.status == "Waiting" %}
+        <span class="badge text-bg-warning" id="status_changeable">{{ ticket.status }}</span>
+        {% elif ticket.status == "Processing" %}
+        <span class="badge text-bg-info" id="status_changeable">{{ ticket.status }}</span>
+        {% elif ticket.status == "Completed" %}
+        <span class="badge text-bg-success" id="status_changeable">{{ ticket.status }}</span>
+        {% else %}
+        <span class="badge text-bg-secondary" id="status_changeable">{{ ticket.status }}</span>
+        {% endif %}
 
-            {% if ticket.status == "Completed" %}
-              <p class="mt-3 mb-0" id="queue_changeable">{{ service.completed_message }}</p>
-            {% elif ticket.status != "Waiting" %}
-              <p class="mt-3 mb-0" id="queue_changeable">If any issues please inquire staff.</p>
-            {% elif ahead == 0 %}
-              <p class="mt-3 mb-0" id="queue_changeable">You're next!</p>
-            {% else %}
-              <p class="mt-3 mb-0" id = "queue_changeable">{{ ahead }} people ahead of you</p>
-            {% endif %}
-          </div>
-
-          {% if ticket.status == "Waiting" %}
-            <form method="post" action="{{ url_for('leave_queue', ticket_id=ticket.id) }}" class="mt-4">
-              <button type="submit" class="btn btn-outline-danger" id="leave-queue">Leave the queue</button>
-            </form>
-          {% endif %}
-        </div>
+        {% if ticket.status == "Completed" %}
+        <p class="mt-3 mb-0" id="queue_changeable">{{ service.completed_message }}</p>
+        {% elif ticket.status != "Waiting" %}
+        <p class="mt-3 mb-0" id="queue_changeable">If any issues please inquire staff.</p>
+        {% elif position == 1 %}
+        <p class="mt-3 mb-0" id="queue_changeable">
+          You're next!
+        </p>
+        {% else %}
+        <p class="mt-3 mb-0" id="queue_changeable">
+          You are number {{ position }} of {{ in_line }}
+        </p>
+        {% endif %}
       </div>
-  </section>
+
+      {% if ticket.status == "Waiting" %}
+      <form method="post" action="{{ url_for('leave_queue', ticket_id=ticket.id) }}" class="mt-4">
+        <button type="submit" class="btn btn-outline-danger" id="leave-queue">Leave the queue</button>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+</section>
 {% endblock %}
 
 {% block scripts %}
 <script>
   const statusUrl = "{{ url_for('ticket_status', ticket_id=ticket.id) }}";
+  const serviceName = document.getElementById("live-status").dataset.serviceName;
   async function refreshStatus() {
     try {
       const res = await fetch(statusUrl);
       if (!res.ok) return;
       const data = await res.json();
-      
+
       const queue_text = document.getElementById("queue_changeable");
       const queue_status = document.getElementById("status_changeable");
-  
+
       if (queue_text) {
         if (data.status === "Completed") {
           queue_text.textContent = data.completion_message;
-        } else if (data.status === "Processing" || data.status === "No-Show")
+        } else if (data.status !== "Waiting") {
           queue_text.textContent = "If any issues please inquire staff.";
-        else if (data.ahead <= 0) {
-          queue_text.textContent = "You're next!";
+        } else if (data.position === 1) {
+          queue_text.textContent = `You're next!`;
         } else {
-          queue_text.textContent = `${data.ahead} people ahead of you`;
+          queue_text.textContent = `You are number ${data.position} of ${data.in_line} in the ${serviceName} queue`;
         }
       }
 
-      if (data.status === "Processing") {
-        queue_status.className = "badge text-bg-info";
+      const statusClasses = {
+        Waiting: "badge text-bg-warning",
+        Processing: "badge text-bg-info",
+        Completed: "badge text-bg-success",
+        "No-Show": "badge text-bg-secondary",
+        Left: "badge text-bg-secondary",
+      };
+      if (statusClasses[data.status]) {
+        queue_status.className = statusClasses[data.status];
+      }
+      if (data.status !== "Waiting") {
         document.getElementById("leave-queue")?.remove();
-      } else if (data.status === "Completed") {
-        queue_status.className = "badge text-bg-success";
       }
 
       queue_status.textContent = data.status;
@@ -81,6 +95,6 @@
       console.warn("Could not refresh status", err);
     }
   }
-  setInterval(refreshStatus, 1000);
+  setInterval(refreshStatus, 10000);
 </script>
 {% endblock %}

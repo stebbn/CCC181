@@ -1,0 +1,11 @@
+$kind: http-request
+url: "{{base_url}}/api/v1/tickets/{{ticket_id}}"
+method: DELETE
+scripts:
+  - type: beforeRequest
+    code: pm.collectionVariables.set('expected_status', 204);
+    language: text/javascript
+  - type: afterResponse
+    code: pm.collectionVariables.set('ticket_ready', 'false');
+    language: text/javascript
+order: 20000

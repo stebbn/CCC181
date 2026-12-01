@@ -1,0 +1,24 @@
+$kind: http-request
+description: Success case. By default selects To Ship if present; set the service_id collection variable manually to use another active service.
+url: "{{base_url}}/api/v1/services"
+method: GET
+scripts:
+  - type: beforeRequest
+    code: |-
+      pm.collectionVariables.set('expected_status', 200);
+      pm.collectionVariables.set('ticket_id', '');
+      pm.collectionVariables.set('ticket_ready', 'false');
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      const services = pm.response.json();
+      pm.test('returns active services', () => pm.expect(services).to.be.an('array').that.is.not.empty);
+      if (!pm.collectionVariables.get('service_id') && services.length) {
+        const preferred = services.find((service) => service.name === 'To Ship') || services[0];
+        pm.collectionVariables.set('service_id', String(preferred.id));
+      }
+      const selected = services.some((service) => String(service.id) === String(pm.collectionVariables.get('service_id')));
+      pm.test('selected service is active', () => pm.expect(selected).to.eql(true));
+      if (!selected) pm.execution.setNextRequest(null);
+    language: text/javascript
+order: 1000
