@@ -8,8 +8,8 @@ from flask_migrate import Migrate
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 
-from models import Service, TicketItem, User, db
-from models import Ticket as DatabaseTicket
+from modules.models import Service, TicketItem, User, db
+from modules.models import Ticket as DatabaseTicket
 from static.queue_types import *
 
 load_dotenv()
@@ -193,7 +193,7 @@ def ticket_status(ticket_id):
     }
 
 
-# Staff ----------------------------------------------------------------------------------------
+# Staff ------------------------------------------------------------------------------------------------------------------------------------------
 
 
 @app.get("/staff")
@@ -380,7 +380,7 @@ def service_delete(service_id):
     return redirect(url_for("services_list"))
 
 
-# Utils plz ----------------------------------------------------------------------------------
+# Utils plz ---------------------------------------------------------------------------------------------------------------------------------------------------------
 PH_TIME = timezone(timedelta(hours=8))
 
 
