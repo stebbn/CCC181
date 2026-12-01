@@ -824,12 +824,12 @@ def api_call_next(service_id):
 
 **Checkpoint 8**
 
-- [ ] `POST /api/v1/tickets` returns 201 with a `Location` header, 422 with field errors for bad values, and 400 for a body that is not JSON.
-- [ ] `PATCH` follows your allowed status changes and returns 409 for a change that is not allowed.
-- [ ] `DELETE` returns 204, then 404 if you try again.
-- [ ] Call next through the API uses the same locking query as the web page.
-- [ ] Your setting's own resource has a list endpoint and at least one endpoint that changes data.
-- [ ] Committed.
+- [X] `POST /api/v1/tickets` returns 201 with a `Location` header, 422 with field errors for bad values, and 400 for a body that is not JSON.
+- [X] `PATCH` follows your allowed status changes and returns 409 for a change that is not allowed.
+- [X] `DELETE` returns 204, then 404 if you try again.
+- [X] Call next through the API uses the same locking query as the web page.
+- [X] Your setting's own resource has a list endpoint and at least one endpoint that changes data.
+- [X] Committed.
 
 ---
 

@@ -169,8 +169,23 @@ def queue_position(ticket_id):
     return (row.position, row.in_line) if row else (None, None)
 
 
-def call_next(service_id: int) -> tuple[Ticket | None, bool]:
+def call_next(
+    service_id: int | None = None, expected_ticket_id: int | None = None
+) -> tuple[Ticket | None, bool]:
     with db.session.begin():
+        if expected_ticket_id is not None:
+            requested_service_id = db.session.scalar(
+                db.select(Ticket.service_id).where(Ticket.id == expected_ticket_id)
+            )
+            if requested_service_id is None:
+                return None, False
+            if service_id is not None and service_id != requested_service_id:
+                return None, False
+            service_id = requested_service_id
+
+        if service_id is None:
+            return None, False
+
         service_id_found = db.session.scalar(
             db.select(Service.id)
             .where(Service.id == service_id)
@@ -195,6 +210,8 @@ def call_next(service_id: int) -> tuple[Ticket | None, bool]:
             .with_for_update(skip_locked=True)
         ).first()
         if ticket is None:
+            return None, False
+        if expected_ticket_id is not None and ticket.id != expected_ticket_id:
             return None, False
         ticket.status = "Processing"
         ticket.called_at = datetime.now(timezone.utc)
