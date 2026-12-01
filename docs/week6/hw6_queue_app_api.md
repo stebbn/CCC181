@@ -90,9 +90,9 @@ Postman asks you to sign in. A free account is enough. If you would rather not m
 
 **Checkpoint 0**
 
-- [ ] The issue exists and you are on `feature/week6-api`.
-- [ ] `docker compose ps` shows your database as healthy, and your app still runs.
-- [ ] Postman (or an alternative) is installed.
+- [X] The issue exists and you are on `feature/week6-api`.
+- [X] `docker compose ps` shows your database as healthy, and your app still runs.
+- [X] Postman (or an alternative) is installed.
 
 ---
 
@@ -134,10 +134,10 @@ Update your issue with the requirement IDs, and in `docs/requirements.md` mark t
 
 **Checkpoint 1**
 
-- [ ] `docs/week6/plan.md` has the questions table (including one report for your staff persona) and the endpoint table.
-- [ ] Every row is linked to a requirement ID.
-- [ ] Your endpoint table includes your setting's own resource.
-- [ ] Committed: `git commit -m "Plan Week 6 queries and API (#<issue>)"`
+- [X] `docs/week6/plan.md` has the questions table (including one report for your staff persona) and the endpoint table.
+- [X] Every row is linked to a requirement ID.
+- [X] Your endpoint table includes your setting's own resource.
+- [X] Committed: `git commit -m "Plan Week 6 queries and API (#<issue>)"`
 
 ---
 
@@ -155,6 +155,7 @@ Develop the query in psql first (`docker compose exec db psql -U yourapp`), then
 
 ```python
 """SQL queries for the queue, written with text() and named parameters."""
+
 from sqlalchemy import text
 
 from models import Ticket, db
@@ -198,8 +199,9 @@ from queries import waiting_list
 def staff_dashboard():
     service_id = request.args.get("service_id", type=int)
     queue = waiting_list(service_id)
-    return render_template("staff.html", queue=queue, services=all_services(),
-                           selected=service_id)
+    return render_template(
+        "staff.html", queue=queue, services=all_services(), selected=service_id
+    )
 ```
 
 In `staff.html`, change `{{ t.user.name }}` to `{{ t.person }}` and `{{ t.service.name }}` to `{{ t.service }}`. The other columns keep their names.
@@ -254,8 +256,9 @@ Now use it. Delete your Week 4 `people_ahead` helper, and update the `ticket` an
 def ticket(ticket_id):
     t = db.get_or_404(Ticket, ticket_id)
     position, in_line = queue_position(t.id)
-    return render_template("ticket.html", ticket=t, service=t.service,
-                           position=position, in_line=in_line)
+    return render_template(
+        "ticket.html", ticket=t, service=t.service, position=position, in_line=in_line
+    )
 
 
 @app.get("/queue/<int:ticket_id>/status.json")
@@ -365,7 +368,9 @@ from queries import daily_summary, services_today
 
 @app.get("/staff/reports")
 def staff_reports():
-    return render_template("reports.html", days=daily_summary(), services=services_today())
+    return render_template(
+        "reports.html", days=daily_summary(), services=services_today()
+    )
 ```
 
 In `reports.html`, show two Bootstrap tables with captions: the last 7 days (day, joined, served, no-show, left, served %) and today by service (name, tickets, average wait in minutes, such as `{{ (s.avg_wait.total_seconds() // 60)|int }} min`, or a dash when it is `None`). Add **Reports** to the staff navigation, and show a friendly message when there are no tickets yet.
@@ -416,11 +421,13 @@ Add this to `queries.py`:
 ```python
 def call_next(service_id):
     """Call the oldest waiting ticket for a service. Two staff can never get the same one."""
-    stmt = (db.select(Ticket)
-            .filter_by(service_id=service_id, status="waiting")
-            .order_by(Ticket.created_at, Ticket.id)
-            .limit(1)
-            .with_for_update(skip_locked=True))
+    stmt = (
+        db.select(Ticket)
+        .filter_by(service_id=service_id, status="waiting")
+        .order_by(Ticket.created_at, Ticket.id)
+        .limit(1)
+        .with_for_update(skip_locked=True)
+    )
     t = db.session.scalars(stmt).first()
     if t is None:
         return None
@@ -513,15 +520,23 @@ Look for **`Seq Scan on tickets`** (PostgreSQL reads every row) and the **Execut
 Primary keys and UNIQUE columns get an index automatically. **Foreign keys do not.** Add indexes for the queries you actually run. In `models.py`, add `Index` and `text` to the `sqlalchemy` import, then:
 
 ```python
-    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True)
+user_id: Mapped[int] = mapped_column(
+    ForeignKey("users.id", ondelete="RESTRICT"), index=True
+)
 ```
 
 and add two entries to the end of `Ticket.__table_args__`, after the CheckConstraint:
 
 ```python
-        Index("ix_tickets_waiting", "service_id", "created_at",
-              postgresql_where=text("status = 'waiting'")),
-        Index("ix_tickets_created_at", "created_at"),
+(
+    Index(
+        "ix_tickets_waiting",
+        "service_id",
+        "created_at",
+        postgresql_where=text("status = 'waiting'"),
+    ),
+)
+(Index("ix_tickets_created_at", "created_at"),)
 ```
 
 | Index | For which query | Why this shape |
@@ -674,9 +689,14 @@ def list_tickets():
         base = base.filter_by(service_id=service_id)
     total = db.session.scalar(db.select(func.count()).select_from(base.subquery()))
     items = db.session.scalars(
-        base.order_by(Ticket.created_at, Ticket.id).limit(limit).offset(offset)).all()
-    return {"items": [ticket_json(t) for t in items],
-            "total": total, "limit": limit, "offset": offset}
+        base.order_by(Ticket.created_at, Ticket.id).limit(limit).offset(offset)
+    ).all()
+    return {
+        "items": [ticket_json(t) for t in items],
+        "total": total,
+        "limit": limit,
+        "offset": offset,
+    }
 
 
 @api.get("/tickets/<int:ticket_id>")
@@ -753,8 +773,7 @@ def create_ticket():
 ### 8b. Change: PATCH with the allowed status changes
 
 ```python
-NEXT = {"waiting": {"called", "left"},
-        "called": {"served", "no-show", "waiting"}}
+NEXT = {"waiting": {"called", "left"}, "called": {"served", "no-show", "waiting"}}
 
 
 @api.patch("/tickets/<int:ticket_id>")
@@ -765,7 +784,9 @@ def update_ticket(ticket_id):
         return problem(422, "Invalid change.", {"status": "Required."})
     new = data["status"]
     if new not in STATUSES:
-        return problem(422, "Invalid change.", {"status": f"Must be one of {sorted(STATUSES)}."})
+        return problem(
+            422, "Invalid change.", {"status": f"Must be one of {sorted(STATUSES)}."}
+        )
     if new not in NEXT.get(t.status, set()):
         return problem(409, f"Cannot go from {t.status} to {new}.")
     t.status = new
