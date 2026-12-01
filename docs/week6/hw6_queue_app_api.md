@@ -907,9 +907,9 @@ If you use Bruno, Insomnia or Thunder Client, do the same steps with its own tes
 
 **Checkpoint 9**
 
-- [ ] `docs/api.md` documents every endpoint with a success and an error example, and `README.md` links to it.
-- [ ] The exported Postman collection is committed, has a success and a failure request for every endpoint, and every test passes in the Collection Runner.
-- [ ] Committed.
+- [X] `docs/api.md` documents every endpoint with a success and an error example, and `README.md` links to it.
+- [X] The exported Postman collection is committed, has a success and a failure request for every endpoint, and every test passes in the Collection Runner.
+- [X] Committed.
 
 ---
 

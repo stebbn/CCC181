@@ -3,11 +3,11 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 
 from flask import Blueprint, abort, current_app, request, url_for
-from sqlalchemy import func
+from sqlalchemy import Date, cast, func
 from sqlalchemy.exc import IntegrityError
 from werkzeug.exceptions import HTTPException
 
-from modules.models import Service, Ticket, User, db
+from modules.models import Service, Ticket, TicketItem, User, db
 from modules.queries import call_next, queue_position
 
 api = Blueprint("api", __name__, url_prefix="/api/v1")
@@ -32,6 +32,13 @@ class ValidatedTicket:
     name: str
     email: str
     service: Service
+    items: tuple["ValidatedItem", ...]
+
+
+@dataclass(frozen=True)
+class ValidatedItem:
+    item_name: str
+    quantity: int
 
 
 def problem(
@@ -63,15 +70,18 @@ def server_error(error: Exception):
     return problem(500, "Something went wrong.")
 
 
-def service_json(service: Service) -> dict[str, int | str]:
+def service_json(service: Service) -> dict[str, int | str | bool]:
     return {
         "id": service.id,
         "name": service.name,
         "avg_minutes": service.avg_minutes,
+        "is_active": service.is_active,
     }
 
 
-def ticket_json(ticket: Ticket) -> dict[str, int | str | None]:
+def ticket_json(
+    ticket: Ticket,
+) -> dict[str, int | str | None | list[dict[str, str | int]]]:
     if ticket.status == "Waiting":
         position, in_line = queue_position(ticket.id)
     else:
@@ -85,6 +95,10 @@ def ticket_json(ticket: Ticket) -> dict[str, int | str | None]:
         "in_line": in_line,
         "created_at": ticket.created_at.isoformat(),
         "called_at": ticket.called_at.isoformat() if ticket.called_at else None,
+        "items": [
+            {"item_name": item.item_name, "quantity": item.quantity}
+            for item in ticket.items
+        ],
     }
 
 
@@ -96,6 +110,7 @@ def validate_ticket(
     name = data.get("name")
     email = data.get("email")
     service_id = data.get("service_id")
+    raw_items = data.get("items")
 
     if not isinstance(name, str) or not name.strip() or len(name.strip()) > 80:
         errors["name"] = "Required, up to 80 characters."
@@ -114,13 +129,41 @@ def validate_ticket(
         if service is None or not service.is_active:
             errors["service_id"] = "No such service."
 
+    items: list[ValidatedItem] = []
+    if not isinstance(raw_items, list) or not raw_items:
+        errors["items"] = "Provide at least one item."
+    else:
+        for item in raw_items:
+            if not isinstance(item, dict):
+                errors["items"] = "Each item must be an object."
+                break
+            item_name = item.get("item_name")
+            quantity = item.get("quantity")
+            if (
+                not isinstance(item_name, str)
+                or not item_name.strip()
+                or len(item_name.strip()) > 120
+            ):
+                errors["items"] = "Each item needs a name up to 120 characters."
+                break
+            if (
+                not isinstance(quantity, int)
+                or isinstance(quantity, bool)
+                or quantity < 1
+            ):
+                errors["items"] = "Each item needs a positive integer quantity."
+                break
+            items.append(ValidatedItem(item_name.strip(), quantity))
+
     if errors:
         return None, errors
 
     assert isinstance(name, str)
     assert isinstance(email, str)
     assert service is not None
-    return ValidatedTicket(name.strip(), email.strip().lower(), service), {}
+    return ValidatedTicket(
+        name.strip(), email.strip().lower(), service, tuple(items)
+    ), {}
 
 
 @api.get("/services")
@@ -129,6 +172,48 @@ def list_services():
         db.select(Service).where(Service.is_active.is_(True)).order_by(Service.name)
     )
     return [service_json(service) for service in db.session.scalars(statement)]
+
+
+@api.patch("/services/<int:service_id>")
+def update_service(service_id: int):
+    service = db.get_or_404(Service, service_id)
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return problem(
+            422, "Invalid service change.", {"body": "Expected a JSON object."}
+        )
+
+    errors: dict[str, str] = {}
+    allowed_fields = {"name", "is_active"}
+    unknown_fields = set(data) - allowed_fields
+    if unknown_fields:
+        errors["body"] = f"Unsupported fields: {', '.join(sorted(unknown_fields))}."
+    if not data:
+        errors["body"] = "Provide name or is_active."
+
+    name = data.get("name")
+    if "name" in data:
+        if not isinstance(name, str) or not name.strip() or len(name.strip()) > 80:
+            errors["name"] = "Required, up to 80 characters."
+    is_active = data.get("is_active")
+    if "is_active" in data and not isinstance(is_active, bool):
+        errors["is_active"] = "Must be a boolean."
+    if errors:
+        return problem(422, "Invalid service change.", errors)
+
+    if "name" in data:
+        assert isinstance(name, str)
+        service.name = name.strip()
+    if "is_active" in data:
+        assert isinstance(is_active, bool)
+        service.is_active = is_active
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        current_app.logger.exception("Could not update API service %s", service_id)
+        return problem(409, "A service with that name already exists.")
+    return service_json(service)
 
 
 @api.get("/tickets")
@@ -199,6 +284,11 @@ def create_ticket():
     ticket = Ticket()
     ticket.driver = user
     ticket.service = validated.service
+    for item_data in validated.items:
+        ticket_item = TicketItem()
+        ticket_item.item_name = item_data.item_name
+        ticket_item.quantity = item_data.quantity
+        ticket.items.append(ticket_item)
     db.session.add(ticket)
     try:
         db.session.commit()
@@ -292,3 +382,50 @@ def api_call_next(service_id: int):
 @api.get("/tickets/<int:ticket_id>")
 def get_ticket(ticket_id: int):
     return ticket_json(db.get_or_404(Ticket, ticket_id))
+
+
+@api.get("/tickets/<int:ticket_id>/items")
+def list_ticket_items(ticket_id: int):
+    ticket = db.get_or_404(Ticket, ticket_id)
+    return {
+        "ticket_id": ticket.id,
+        "items": [
+            {"item_name": item.item_name, "quantity": item.quantity}
+            for item in ticket.items
+        ],
+    }
+
+
+@api.get("/reports/no-shows")
+def no_show_report():
+    raw_day = request.args.get("day", "")
+    try:
+        report_day = datetime.strptime(raw_day, "%Y-%m-%d").date()
+    except ValueError:
+        return problem(
+            400,
+            "Invalid report day.",
+            {"day": "Required date in YYYY-MM-DD format."},
+        )
+
+    no_show_day = cast(func.timezone("Asia/Manila", Ticket.no_show_at), Date)
+    statement = (
+        db.select(
+            Service.id.label("service_id"),
+            Service.name.label("service"),
+            func.count(Ticket.id).label("no_show_count"),
+        )
+        .outerjoin(
+            Ticket,
+            (Ticket.service_id == Service.id)
+            & (Ticket.status == API_TO_DB_STATUS["no-show"])
+            & (no_show_day == report_day),
+        )
+        .group_by(Service.id, Service.name)
+        .order_by(Service.name)
+    )
+    rows = db.session.execute(statement).mappings()
+    return {
+        "day": report_day.isoformat(),
+        "items": [dict(row) for row in rows],
+    }

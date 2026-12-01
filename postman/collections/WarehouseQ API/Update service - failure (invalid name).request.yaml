@@ -1,0 +1,19 @@
+$kind: http-request
+url: "{{base_url}}/api/v1/services/{{service_id}}"
+method: PATCH
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": ""
+    }
+scripts:
+  - type: beforeRequest
+    code: pm.collectionVariables.set('expected_status', 422);
+    language: text/javascript
+  - type: afterResponse
+    code: pm.test('invalid name is identified', () => pm.expect(pm.response.json().errors).to.have.property('name'));
+    language: text/javascript
+order: 6000

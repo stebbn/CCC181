@@ -14,13 +14,13 @@
 
 ## 1b. REST API endpoints
 
-The API uses plural nouns, `/api/v1` prefixes, and WarehouseQ's stored statuses: `Waiting`, `Processing`, `Completed`, `No-Show`, and `Left`.
+The API uses plural nouns, `/api/v1` prefixes, and lowercase status values (`waiting`, `called`, `served`, `no-show`, and `left`) that map to WarehouseQ's stored statuses.
 
 | Method and path | Purpose | Success | Errors | Requirement |
 | --- | --- | --- | --- | --- |
-| `GET /api/v1/services` | List active warehouse services | 200 | 400 for invalid query parameters | REQ-S05 |
+| `GET /api/v1/services` | List active warehouse services | 200 | 405 for an unsupported method | REQ-S05 |
 | `PATCH /api/v1/services/{id}` | Rename a service or change whether it accepts new tickets | 200 | 404, 409, 422 | REQ-S05 |
-| `GET /api/v1/tickets?status=Waiting` | List tickets, filtered by status and service and paged | 200 | 400 | REQ-S01, REQ-S02 |
+| `GET /api/v1/tickets?status=waiting` | List tickets, filtered by status and service and paged | 200 | 400 | REQ-S01, REQ-S02 |
 | `POST /api/v1/tickets` | Join a service queue with the driver's name, email, service, items, and quantities | 201 | 400, 422 | REQ-C01 |
 | `GET /api/v1/tickets/{id}` | Read one ticket with its real position and item rows | 200 | 404 | REQ-C02, REQ-C04 |
 | `PATCH /api/v1/tickets/{id}` | Change a ticket status according to the server's allowed transitions | 200 | 404, 409, 422 | REQ-C03, REQ-S03 |

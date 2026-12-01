@@ -1,0 +1,20 @@
+$kind: http-request
+description: Sets the selected active service to active so the following create-ticket request can use it.
+url: "{{base_url}}/api/v1/services/{{service_id}}"
+method: PATCH
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "is_active": true
+    }
+scripts:
+  - type: beforeRequest
+    code: pm.collectionVariables.set('expected_status', 200);
+    language: text/javascript
+  - type: afterResponse
+    code: pm.test('service remains active', () => pm.expect(pm.response.json().is_active).to.eql(true));
+    language: text/javascript
+order: 5000

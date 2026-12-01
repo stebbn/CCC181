@@ -1,0 +1,21 @@
+$kind: http-request
+url: "{{base_url}}/api/v1/tickets/{{ticket_id}}"
+method: GET
+scripts:
+  - type: beforeRequest
+    code: |-
+      pm.collectionVariables.set('expected_status', 200);
+      if (pm.collectionVariables.get('ticket_ready') !== 'true' || !pm.collectionVariables.get('ticket_id')) {
+        console.warn('Run the collection from the top to create the ticket before reading it.');
+        pm.execution.skipRequest();
+      }
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      const body = pm.response.json();
+      pm.test('returns the created ticket and item row', () => {
+        pm.expect(String(body.id)).to.eql(pm.collectionVariables.get('ticket_id'));
+        pm.expect(body.items).to.be.an('array').with.lengthOf(1);
+      });
+    language: text/javascript
+order: 11000

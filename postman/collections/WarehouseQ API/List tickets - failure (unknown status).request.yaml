@@ -1,0 +1,10 @@
+$kind: http-request
+url: "{{base_url}}/api/v1/tickets?status=queued"
+method: GET
+queryParams:
+  status: queued
+scripts:
+  - type: beforeRequest
+    code: pm.collectionVariables.set('expected_status', 400);
+    language: text/javascript
+order: 8000

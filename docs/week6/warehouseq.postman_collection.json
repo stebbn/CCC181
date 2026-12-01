@@ -1,0 +1,814 @@
+{
+  "info": {
+    "_postman_id": "b7b428cb-573a-4f2d-84a8-a9e2bfb393e5",
+    "name": "WarehouseQ API",
+    "description": "Part 9 API checks. Use an active service with no waiting or processing tickets; the preflight requests stop the run if the selected service is occupied. The collection deletes its test ticket but reuses a single Postman driver account.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());",
+          "pm.collectionVariables.set('report_day', today);"
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const expectedStatus = Number(pm.collectionVariables.get('expected_status'));",
+          "pm.test(`status is ${expectedStatus}`, () => pm.expect(pm.response.code).to.eql(expectedStatus));",
+          "pm.test('response body matches the API envelope', () => {",
+          "  if (expectedStatus === 204) {",
+          "    pm.expect(pm.response.text()).to.eql('');",
+          "    return;",
+          "  }",
+          "  const body = pm.response.json();",
+          "  if (expectedStatus >= 400) {",
+          "    pm.expect(body.title).to.be.a('string');",
+          "    pm.expect(body.status).to.eql(expectedStatus);",
+          "  } else {",
+          "    pm.expect(body).to.not.eql(undefined);",
+          "  }",
+          "});"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://127.0.0.1:5000",
+      "type": "string"
+    },
+    {
+      "key": "service_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "ticket_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "ticket_ready",
+      "value": "false",
+      "type": "string"
+    },
+    {
+      "key": "test_email",
+      "value": "warehouseq-postman@example.test",
+      "type": "string"
+    },
+    {
+      "key": "missing_ticket_id",
+      "value": "999999999",
+      "type": "string"
+    },
+    {
+      "key": "report_day",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "expected_status",
+      "value": "200",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "List active services",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{base_url}}/api/v1/services",
+        "description": "Success case. By default selects To Ship if present; set the service_id collection variable manually to use another active service."
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set('expected_status', 200);",
+              "pm.collectionVariables.set('ticket_id', '');",
+              "pm.collectionVariables.set('ticket_ready', 'false');"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const services = pm.response.json();",
+              "pm.test('returns active services', () => pm.expect(services).to.be.an('array').that.is.not.empty);",
+              "if (!pm.collectionVariables.get('service_id') && services.length) {",
+              "  const preferred = services.find((service) => service.name === 'To Ship') || services[0];",
+              "  pm.collectionVariables.set('service_id', String(preferred.id));",
+              "}",
+              "const selected = services.some((service) => String(service.id) === String(pm.collectionVariables.get('service_id')));",
+              "pm.test('selected service is active', () => pm.expect(selected).to.eql(true));",
+              "if (!selected) pm.execution.setNextRequest(null);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Preflight - service has no waiting tickets",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{base_url}}/api/v1/tickets?status=waiting&service_id={{service_id}}&limit=1&offset=0",
+        "description": "Safety check. If this service has waiting tickets, the collection stops before it changes queue state."
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set('expected_status', 200);"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const empty = pm.response.json().total === 0;",
+              "pm.test('selected service has no waiting tickets', () => pm.expect(empty).to.eql(true));",
+              "if (!empty) pm.execution.setNextRequest(null);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Preflight - service has no processing tickets",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{base_url}}/api/v1/tickets?status=called&service_id={{service_id}}&limit=1&offset=0",
+        "description": "Safety check. If this service already has a processing ticket, the collection stops."
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set('expected_status', 200);"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const empty = pm.response.json().total === 0;",
+              "pm.test('selected service has no processing tickets', () => pm.expect(empty).to.eql(true));",
+              "if (!empty) pm.execution.setNextRequest(null);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "List services - failure (unsupported method)",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": "{{base_url}}/api/v1/services",
+        "description": "Failure case for the services resource: POST is not supported."
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set('expected_status', 405);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Update service - success",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"is_active\": true\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "{{base_url}}/api/v1/services/{{service_id}}",
+        "description": "Sets the selected active service to active so the following create-ticket request can use it."
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set('expected_status', 200);"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('service remains active', () => pm.expect(pm.response.json().is_active).to.eql(true));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Update service - failure (invalid name)",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "{{base_url}}/api/v1/services/{{service_id}}"
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set('expected_status', 422);"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('invalid name is identified', () => pm.expect(pm.response.json().errors).to.have.property('name'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "List waiting tickets - success",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{base_url}}/api/v1/tickets?status=waiting&service_id={{service_id}}&limit=20&offset=0"
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set('expected_status', 200);"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.json();",
+              "pm.test('ticket list is paginated', () => {",
+              "  pm.expect(body.items).to.be.an('array');",
+              "  pm.expect(body.total).to.be.a('number');",
+              "  pm.expect(body.limit).to.eql(20);",
+              "  pm.expect(body.offset).to.eql(0);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "List tickets - failure (unknown status)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{base_url}}/api/v1/tickets?status=queued"
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set('expected_status', 400);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Create ticket - success",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Postman Driver\",\n  \"email\": \"{{test_email}}\",\n  \"service_id\": {{service_id}},\n  \"items\": [\n    {\n      \"item_name\": \"Test pallet\",\n      \"quantity\": 2\n    }\n  ]\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "{{base_url}}/api/v1/tickets",
+        "description": "Creates the collection's temporary ticket and stores its id for the following requests."
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set('expected_status', 201);"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.json();",
+              "pm.collectionVariables.set('ticket_id', String(body.id));",
+              "pm.collectionVariables.set('ticket_ready', 'true');",
+              "pm.test('ticket is waiting with its item', () => {",
+              "  pm.expect(body.status).to.eql('waiting');",
+              "  pm.expect(body.items).to.eql([{ item_name: 'Test pallet', quantity: 2 }]);",
+              "});",
+              "pm.test('response includes Location', () => pm.response.to.have.header('Location'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Create ticket - failure (invalid fields)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"\",\n  \"email\": \"not-an-email\",\n  \"service_id\": 0,\n  \"items\": []\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "{{base_url}}/api/v1/tickets"
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set('expected_status', 422);"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const errors = pm.response.json().errors;",
+              "pm.test('invalid fields are returned', () => {",
+              "  pm.expect(errors).to.have.property('name');",
+              "  pm.expect(errors).to.have.property('email');",
+              "  pm.expect(errors).to.have.property('service_id');",
+              "  pm.expect(errors).to.have.property('items');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Get ticket - success",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{base_url}}/api/v1/tickets/{{ticket_id}}"
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set('expected_status', 200);",
+              "if (pm.collectionVariables.get('ticket_ready') !== 'true' || !pm.collectionVariables.get('ticket_id')) {",
+              "  console.warn('Run the collection from the top to create the ticket before reading it.');",
+              "  pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.json();",
+              "pm.test('returns the created ticket and item row', () => {",
+              "  pm.expect(String(body.id)).to.eql(pm.collectionVariables.get('ticket_id'));",
+              "  pm.expect(body.items).to.be.an('array').with.lengthOf(1);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Get ticket - failure (missing id)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{base_url}}/api/v1/tickets/{{missing_ticket_id}}"
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set('expected_status', 404);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Get ticket items - success",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{base_url}}/api/v1/tickets/{{ticket_id}}/items"
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set('expected_status', 200);",
+              "if (pm.collectionVariables.get('ticket_ready') !== 'true' || !pm.collectionVariables.get('ticket_id')) {",
+              "  console.warn('Run the collection from the top to create the ticket before reading its items.');",
+              "  pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.json();",
+              "pm.test('returns the ticket items', () => {",
+              "  pm.expect(String(body.ticket_id)).to.eql(pm.collectionVariables.get('ticket_id'));",
+              "  pm.expect(body.items).to.eql([{ item_name: 'Test pallet', quantity: 2 }]);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Get ticket items - failure (missing id)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{base_url}}/api/v1/tickets/{{missing_ticket_id}}/items"
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set('expected_status', 404);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Call next - success",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": "{{base_url}}/api/v1/services/{{service_id}}/call-next",
+        "description": "The preflight checks ensure this claims the ticket created earlier in this run."
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set('expected_status', 200);",
+              "if (pm.collectionVariables.get('ticket_ready') !== 'true' || !pm.collectionVariables.get('ticket_id')) {",
+              "  console.warn('Run the collection from the top; this call-next request needs the ticket created earlier in the run.');",
+              "  pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.json();",
+              "pm.test('calls the ticket created by this run', () => {",
+              "  pm.expect(String(body.id)).to.eql(pm.collectionVariables.get('ticket_id'));",
+              "  pm.expect(body.status).to.eql('called');",
+              "  pm.expect(body.called_at).to.be.a('string');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Change ticket status - success (no-show)",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"status\": \"no-show\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "{{base_url}}/api/v1/tickets/{{ticket_id}}"
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set('expected_status', 200);"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('ticket becomes no-show', () => pm.expect(pm.response.json().status).to.eql('no-show'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Change ticket status - failure (disallowed transition)",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"status\": \"served\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "{{base_url}}/api/v1/tickets/{{ticket_id}}"
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set('expected_status', 409);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "No-show report - success",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{base_url}}/api/v1/reports/no-shows?day={{report_day}}"
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set('expected_status', 200);"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.json();",
+              "const row = body.items.find((item) => String(item.service_id) === pm.collectionVariables.get('service_id'));",
+              "pm.test('report counts this run\\'s no-show', () => {",
+              "  pm.expect(body.day).to.eql(pm.collectionVariables.get('report_day'));",
+              "  pm.expect(row).to.be.an('object');",
+              "  pm.expect(row.no_show_count).to.be.greaterThan(0);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "No-show report - failure (invalid date)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{base_url}}/api/v1/reports/no-shows?day=not-a-date"
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set('expected_status', 400);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Delete ticket - success",
+      "request": {
+        "method": "DELETE",
+        "header": [],
+        "url": "{{base_url}}/api/v1/tickets/{{ticket_id}}"
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set('expected_status', 204);"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set('ticket_ready', 'false');"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Delete ticket - failure (already deleted)",
+      "request": {
+        "method": "DELETE",
+        "header": [],
+        "url": "{{base_url}}/api/v1/tickets/{{ticket_id}}"
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set('expected_status', 404);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Call next - failure (empty queue)",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": "{{base_url}}/api/v1/services/{{service_id}}/call-next"
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set('expected_status', 409);"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('empty queue is reported', () => pm.expect(pm.response.json().title).to.include('No one is waiting'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Call next - failure (unknown service)",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": "{{base_url}}/api/v1/services/{{missing_ticket_id}}/call-next"
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set('expected_status', 404);"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+$kind: http-request
+url: "{{base_url}}/api/v1/reports/no-shows?day={{report_day}}"
+method: GET
+queryParams:
+  day: "{{report_day}}"
+scripts:
+  - type: beforeRequest
+    code: pm.collectionVariables.set('expected_status', 200);
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      const body = pm.response.json();
+      const row = body.items.find((item) => String(item.service_id) === pm.collectionVariables.get('service_id'));
+      pm.test('report counts this run\'s no-show', () => {
+        pm.expect(body.day).to.eql(pm.collectionVariables.get('report_day'));
+        pm.expect(row).to.be.an('object');
+        pm.expect(row.no_show_count).to.be.greaterThan(0);
+      });
+    language: text/javascript
+order: 18000
