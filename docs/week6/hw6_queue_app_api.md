@@ -990,12 +990,12 @@ Commit it: `git commit -m "Add Week 6 report (#<issue>)"`. Then open your branch
 
 **Checkpoint 10 (submission)**
 
-- [ ] `docs/week6/demo-plan.md` has your 7-minute plan for the web and API part, your failure plan and practised answers.
-- [ ] `docs/week6/report.md` is in your repository and displays correctly on GitHub.
-- [ ] The requirements you built are marked *Built (Week 6)* in `docs/requirements.md`.
-- [ ] Your pull request is **merged** into `main` and tagged `week6`.
-- [ ] Your repository is public, and the report link opens in a private browser window.
-- [ ] The link to your report at the `week6` tag is submitted to the **Week 6 assignment on MOLE** before the due date.
+- [X] `docs/week6/demo-plan.md` has your 7-minute plan for the web and API part, your failure plan and practised answers.
+- [X] `docs/week6/report.md` is in your repository and displays correctly on GitHub.
+- [X] The requirements you built are marked *Built (Week 6)* in `docs/requirements.md`.
+- [X] Your pull request is **merged** into `main` and tagged `week6`.
+- [X] Your repository is public, and the report link opens in a private browser window.
+- [X] The link to your report at the `week6` tag is submitted to the **Week 6 assignment on MOLE** before the due date.
 
 ---
 
@@ -1089,15 +1089,15 @@ This is **individual work**. You may discuss ideas with classmates, but your que
 
 ## Checklist before you submit
 
-- [ ] `docs/week6/plan.md` has my questions and endpoint tables, linked to requirement IDs.
-- [ ] The staff dashboard uses one join query, and My place shows the position from a window function.
-- [ ] The Reports page has the daily summary, today by service, and my staff persona's report, checked by hand.
-- [ ] Call next uses `FOR UPDATE SKIP LOCKED`, and `concurrency.md` shows the test.
-- [ ] `performance.md` shows my index being used, before and after.
-- [ ] My API has list, read, create, change, delete and call-next endpoints, plus my setting's own resource.
-- [ ] Every API error is JSON in one format, with the right status code.
-- [ ] `docs/api.md` documents every endpoint with examples.
-- [ ] My Postman collection is exported and committed, and every test passes.
-- [ ] `demo-plan.md` has my 7-minute plan, and I have rehearsed it.
+- [X] `docs/week6/plan.md` has my questions and endpoint tables, linked to requirement IDs.
+- [X] The staff dashboard uses one join query, and My place shows the position from a window function.
+- [X] The Reports page has the daily summary, today by service, and my staff persona's report, checked by hand.
+- [X] Call next uses `FOR UPDATE SKIP LOCKED`, and `concurrency.md` shows the test.
+- [X] `performance.md` shows my index being used, before and after.
+- [X] My API has list, read, create, change, delete and call-next endpoints, plus my setting's own resource.
+- [X] Every API error is JSON in one format, with the right status code.
+- [X] `docs/api.md` documents every endpoint with examples.
+- [X] My Postman collection is exported and committed, and every test passes.
+- [X] `demo-plan.md` has my 7-minute plan, and I have rehearsed it.
 - [ ] My pull request is merged into `main` and tagged `week6`.
-- [ ] `docs/week6/report.md` is in my repository with my PR link at the top, and I submitted its `week6` link on MOLE.
+- [X] `docs/week6/report.md` is in my repository with my PR link at the top, and I submitted its `week6` link on MOLE.
