@@ -10,6 +10,7 @@ from sqlalchemy.exc import IntegrityError
 
 from modules.models import Service, TicketItem, User, db
 from modules.models import Ticket as DatabaseTicket
+from modules.queries import waiting_list
 from static.queue_types import *
 
 load_dotenv()
@@ -199,12 +200,7 @@ def ticket_status(ticket_id):
 @app.get("/staff")
 def staff_dashboard():
     service_id = request.args.get("service_id", type=int)
-    statement = db.select(DatabaseTicket).where(
-        DatabaseTicket.status.in_(("Waiting", "Processing"))
-    )
-    if service_id is not None:
-        statement = statement.where(DatabaseTicket.service_id == service_id)
-    queue = db.session.scalars(statement.order_by(DatabaseTicket.id)).all()
+    queue = waiting_list(service_id)
     waiting_count = sum(ticket.status == "Waiting" for ticket in queue)
     current_ticket = next(
         (ticket for ticket in queue if ticket.status == "Processing"),
