@@ -1099,5 +1099,5 @@ This is **individual work**. You may discuss ideas with classmates, but your que
 - [X] `docs/api.md` documents every endpoint with examples.
 - [X] My Postman collection is exported and committed, and every test passes.
 - [X] `demo-plan.md` has my 7-minute plan, and I have rehearsed it.
-- [ ] My pull request is merged into `main` and tagged `week6`.
+- [X] My pull request is merged into `main` and tagged `week6`.
 - [X] `docs/week6/report.md` is in my repository with my PR link at the top, and I submitted its `week6` link on MOLE.
