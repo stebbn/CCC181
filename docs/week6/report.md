@@ -12,7 +12,7 @@
 | Date | December 1, 2026 |
 | Branch | `feature/week6-api` |
 | Issue | [#7 — Week 6: queries, reports and REST API](https://github.com/stebbn/CCC181/issues/7) |
-| Pull request | - |
+| Pull request | [Pull Request](https://github.com/stebbn/CCC181/pull/8) |
 
 ## Plan
 
