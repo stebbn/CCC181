@@ -1,4 +1,6 @@
 /* Colors borrowed from the Week 2 slide deck */
+/* base --- */
+
 :root {
   --navy: #16223A;
   --paper: #F6F4EE;
@@ -6,8 +8,8 @@
   --card: #FFFDF8;
   --teal: #B4501E;
   --orange: #B4501E;
-  --bs-primary: #B4501E;
-  --bs-primary-rgb: 180, 80, 30;
+  --bs-primary: rgb(190, 98, 52);
+  --bs-primary-rgb: 190, 98, 52;
   --bs-link-color: #B4501E;
   --bs-link-hover-color: #8F3E17;
 }
@@ -15,7 +17,7 @@
 body {
   margin: 0;
   font-family: "IBM Plex Sans", Arial, sans-serif;
-  background: var(--paper);
+  background: #e69f81;
   color: #1B2438;
 }
 
@@ -24,6 +26,31 @@ body {
   width: auto;
   height: 2.5rem;
   object-fit: contain;
+}
+
+.navbar-brand img.logo-transition-in {
+  animation: brand-fade-in 240ms ease-out both;
+}
+
+.navbar {
+  box-shadow: 0 0.4rem 1.25rem rgb(22 34 58 / 14%);
+}
+
+.navbar .nav-link {
+  margin-inline: 0.15rem;
+  padding-inline: 0.9rem;
+  border-radius: 999px;
+  transition: background-color 160ms ease, color 160ms ease;
+}
+
+.navbar .nav-link:hover,
+.navbar .nav-link:focus-visible,
+.navbar .nav-link.active {
+  background-color: rgb(255 255 255 / 16%);
+}
+
+.navbar .nav-link.active {
+  font-weight: 700;
 }
 
 header {
@@ -56,6 +83,11 @@ h2 {
   color: var(--orange);
 }
 
+.btn {
+  border-radius: 0.65rem;
+  font-weight: 600;
+}
+
 .btn-primary {
   --bs-btn-bg: var(--orange);
   --bs-btn-border-color: var(--orange);
@@ -77,6 +109,8 @@ h2 {
   --bs-btn-disabled-color: var(--orange);
   --bs-btn-disabled-border-color: var(--orange);
 }
+
+/* base home ------ */
 
 .tickets {
   list-style: none;
@@ -358,6 +392,58 @@ main:has(.ticket-screen) {
   padding: 0.25rem 0;
 }
 
+main.container:not(:has(.ticket-screen)) {
+  width: min(calc(100% - 2rem), 68rem);
+  max-width: none;
+  margin: clamp(1.25rem, 3vw, 2.5rem) auto;
+  padding: clamp(1.25rem, 3vw, 2.5rem);
+  border: 1px solid rgb(22 34 58 / 8%);
+  border-radius: 1.25rem;
+  background: var(--paper);
+  box-shadow: 0 1.25rem 3rem rgb(22 34 58 / 12%);
+}
+
+main h1 {
+  color: var(--navy);
+  font-weight: 750;
+  letter-spacing: -0.035em;
+}
+
+main h2 {
+  letter-spacing: -0.02em;
+}
+
+.card,
+.staff-current,
+.staff-queue-card {
+  border: 1px solid rgb(22 34 58 / 9%);
+  border-radius: 1rem;
+  box-shadow: 0 0.4rem 1.25rem rgb(22 34 58 / 7%);
+}
+
+.staff-queue-card {
+  transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+}
+
+.staff-queue-card:hover {
+  transform: translateY(-2px);
+  border-color: rgb(180 80 30 / 35%);
+  box-shadow: 0 0.65rem 1.5rem rgb(22 34 58 / 11%);
+}
+
+.table-responsive {
+  border-radius: 0.85rem;
+  box-shadow: 0 0.35rem 1rem rgb(22 34 58 / 8%);
+}
+
+.form-control:focus,
+.form-select:focus {
+  border-color: var(--orange);
+  box-shadow: 0 0 0 0.2rem rgb(180 80 30 / 16%);
+}
+
+/* media rules idk */
+
 @media (max-width: 575.98px) {
   .staff-current {
     padding: 1rem;
@@ -370,5 +456,30 @@ main:has(.ticket-screen) {
 
   .staff-queue-card>form {
     grid-column: 2;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+  .navbar .nav-link,
+  .staff-queue-card {
+    transition: none;
+  }
+
+  .staff-queue-card:hover {
+    transform: none;
+  }
+}
+
+@keyframes brand-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+  .navbar-brand img.logo-transition-in {
+    animation-duration: 1ms;
   }
 }
