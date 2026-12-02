@@ -151,3 +151,73 @@ class TicketItem(db.Model):
     __table_args__ = (
         CheckConstraint("quantity > 0", name="ck_ticket_items_quantity_positive"),
     )
+
+
+""" el notas
+CREATE TABLE users (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    name VARCHAR(120) NOT NULL,
+    email VARCHAR(254) UNIQUE,
+    role VARCHAR(20) NOT NULL,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    CONSTRAINT ck_users_role CHECK (role IN ('driver', 'staff'))
+);
+
+CREATE TABLE services (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    name VARCHAR(80) NOT NULL UNIQUE,
+    completed_message VARCHAR(250) NOT NULL,
+    avg_minutes INTEGER NOT NULL DEFAULT 10,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    CONSTRAINT ck_services_avg_minutes CHECK (avg_minutes > 0)
+);
+
+CREATE TABLE tickets (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    driver_id BIGINT NOT NULL
+        REFERENCES users (id) ON DELETE RESTRICT,
+    service_id BIGINT NOT NULL
+        REFERENCES services (id) ON DELETE RESTRICT,
+    status VARCHAR(20) NOT NULL DEFAULT 'Waiting',
+    is_priority BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    called_at TIMESTAMPTZ,
+    completed_at TIMESTAMPTZ,
+    no_show_at TIMESTAMPTZ,
+    left_at TIMESTAMPTZ,
+    CONSTRAINT ck_tickets_status
+        CHECK (status IN ('Waiting', 'Processing', 'Completed', 'No-Show', 'Left')),
+    CONSTRAINT tickets_status_timestamps_check CHECK (
+        (status = 'Waiting'
+            AND called_at IS NULL AND completed_at IS NULL
+            AND no_show_at IS NULL AND left_at IS NULL)
+        OR (status = 'Processing'
+            AND called_at IS NOT NULL AND completed_at IS NULL
+            AND no_show_at IS NULL AND left_at IS NULL)
+        OR (status = 'Completed'
+            AND called_at IS NOT NULL AND completed_at IS NOT NULL
+            AND no_show_at IS NULL AND left_at IS NULL)
+        OR (status = 'No-Show'
+            AND called_at IS NULL AND completed_at IS NULL
+            AND no_show_at IS NOT NULL AND left_at IS NULL)
+        OR (status = 'Left'
+            AND called_at IS NULL AND completed_at IS NULL
+            AND no_show_at IS NULL AND left_at IS NOT NULL)
+    )
+);
+
+CREATE TABLE ticket_items (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    ticket_id BIGINT NOT NULL
+        REFERENCES tickets (id) ON DELETE CASCADE,
+    item_name VARCHAR(120) NOT NULL,
+    quantity INTEGER NOT NULL,
+    CONSTRAINT ck_ticket_items_quantity_positive CHECK (quantity > 0)
+);
+
+CREATE INDEX ix_tickets_driver_id ON tickets (driver_id);
+CREATE INDEX ix_tickets_created_at ON tickets (created_at);
+CREATE INDEX ix_tickets_waiting
+    ON tickets (service_id, created_at, id)
+    WHERE status = 'Waiting';
+"""
